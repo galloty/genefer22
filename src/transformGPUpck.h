@@ -1,0 +1,399 @@
+/*
+Copyright 2022, Yves Gallot
+
+genefer is free source code, under the MIT license (see LICENSE). You can redistribute, use and/or modify it.
+Please give feedback to the authors if improvement is realized. It is distributed in the hope that it will be useful.
+*/
+
+#pragma once
+
+#include <cstdint>
+
+#include "engine.h"
+#include "transform.h"
+
+#include "ocl/kernel_pck.h"
+
+#define finline	__attribute__((always_inline))
+
+// p * q = 1 (mod 2^32) (Newton's method)
+static constexpr uint_32 _invert(const uint_32 p)
+{
+	uint_32 q = 1, prev = 0;
+	while (q != prev) { prev = q; q *= 2 - p * q; }
+	return q;
+}
+
+// 2^32 mod p = Montgomery form of 1
+static constexpr uint_32 _one(const uint_32 p) { return (uint_32)(((uint_64)(1) << 32) % p); }
+
+// (2^32)^2 mod p
+static constexpr uint_32 _rsq(const uint_32 one, const uint_32 p) { return (uint_32)((one * (uint_64)(one)) % p); }
+
+static constexpr size_t _bitrev(const size_t i, const size_t n)
+{
+	size_t r = 0;
+	for (size_t k = n, j = i; k > 1; k /= 2, j /= 2) r = (2 * r) | (j % 2);
+	return r;
+}
+
+// The prime finite field Z/PZ
+class Mod
+{
+public:
+	finline static uint_32 _add(const uint_32 lhs, const uint_32 rhs, const uint_32 p) { return lhs + rhs - ((lhs >= p - rhs) ? p : 0); }
+	finline static uint_32 _sub(const uint_32 lhs, const uint_32 rhs, const uint_32 p) { return lhs - rhs + ((lhs < rhs) ? p : 0); }
+
+	// Montgomery multiplication by a constant: 1 mul + 2 mul_hi
+	finline static uint_32 _mul_const(const uint_32 lhs, const uint_32 rhs, const uint_32 rhs_Q, const uint_32 p)
+	{
+		const uint_32 mp = mul_hi(lhs * rhs_Q, p);
+		return _sub(mul_hi(lhs, rhs), mp, p);
+	}
+
+	// Montgomery multiplication: 2 mul + 2 mul_hi
+	finline static uint_32 _mul(const uint_32 lhs, const uint_32 rhs, const uint_32 p, const uint_32 q) { return _mul_const(lhs, rhs, rhs * q, p); }
+
+	static ZP _pow(const ZP & lhs, const uint_32 e, const size_t k)
+	{
+		if (e == 0) return ZP(one[k]);
+		const uint_32 p = P[k], q = Q[k];
+		uint_32 r = one[k], y = lhs;
+		for (uint_32 i = e; i > 1; i /= 2)
+		{
+			if (i % 2 != 0) r = _mul(r, y, p, q);
+			y = _mul(y, y, p, q);
+		}
+		r = _mul(r, y, p, q);
+		return ZP(r);
+	}
+
+	static ZP _primroot_n(const int ln, const size_t k) { return ZP(_pow(Mod::toMonty(primroot[k], k), (P[k] - 1) >> ln, k)); }
+
+public:
+	static const size_t PSIZE = 14;
+	static constexpr uint_32 P[PSIZE] = { // 2^32 > P0 > P1 > ... > P13 > 2^31
+		(125u << 25) + 1, (243u << 24) + 1, (235u << 24) + 1, (29u << 27) + 1,
+		(13u << 28) + 1, (193u << 24) + 1, (3u << 30) + 1, (43u << 26) + 1,
+		(171u << 24) + 1, (81u << 25) + 1, (157u << 24) + 1, (151u << 24) + 1, 
+		(37u << 26) + 1, (17u << 27) + 1 };
+	static constexpr uint_32 Q[PSIZE] = {
+		_invert(P[0]), _invert(P[1]), _invert(P[2]), _invert(P[3]),
+		_invert(P[4]), _invert(P[5]), _invert(P[6]), _invert(P[7]),
+		_invert(P[8]), _invert(P[9]), _invert(P[10]), _invert(P[11]),
+		_invert(P[12]), _invert(P[13]) };
+	static constexpr uint_32 primroot[PSIZE] = { 3, 7, 3, 3, 3, 3, 5, 3, 35, 5, 3, 3, 3, 3 };
+	static constexpr uint_32 one[PSIZE] = {
+		_one(P[0]), _one(P[1]), _one(P[2]), _one(P[3]),
+		_one(P[4]), _one(P[5]), _one(P[6]), _one(P[7]),
+		_one(P[8]), _one(P[9]), _one(P[10]), _one(P[11]),
+		_one(P[12]), _one(P[13]) };
+	static constexpr uint_32 rsq[PSIZE] = {
+		_rsq(one[0], P[0]), _rsq(one[1], P[1]), _rsq(one[2], P[2]), _rsq(one[3], P[3]),
+		_rsq(one[4], P[4]), _rsq(one[5], P[5]), _rsq(one[6], P[6]), _rsq(one[7], P[7]),
+		_rsq(one[8], P[8]), _rsq(one[9], P[9]), _rsq(one[10], P[10]), _rsq(one[11], P[11]),
+		_rsq(one[12], P[12]), _rsq(one[13], P[13]) };
+
+	static int_32 get_i32(const ZP & lhs, const size_t k) { return int_32(lhs - ((lhs >= P[k] / 2) ? P[k] : 0)); }
+
+	static ZP add(const ZP & lhs, const ZP & rhs, const size_t k) { return ZP(_add(lhs, rhs, P[k])); }
+	static ZP sub(const ZP & lhs, const ZP & rhs, const size_t k) { return ZP(_sub(lhs, rhs, P[k])); }
+	static ZP mul(const ZP & lhs, const ZP & rhs, const size_t k) { return ZP(_mul(lhs, rhs, P[k], Q[k])); }
+
+	static ZP submul(const ZP & lhs, const ZP & rhs, const ZP & m, const size_t k) { return ZP(mul(sub(lhs, rhs, k), m, k)); }
+
+	// Conversion into / out of Montgomery form
+	static ZP toMonty(const ZP & lhs, const size_t k) { return ZP(mul(lhs, rsq[k], k)); }
+	// static ZP fromMonty(const ZP & lhs, const size_t k) { return ZP(mul(lhs, 1, k)); }
+
+	static ZP invert(const ZP & lhs, const size_t k) { return _pow(lhs, P[k] - 2, k); }
+	static ZP norm(const int ln, const size_t k) { return ZP(P[k] - ((P[k] - 1) >> ln)); }
+
+	static void set_roots(ZP * const w_Q, ZP * const wi_Q, const int ln, const size_t k)
+	{
+		const size_t n = size_t(1) << ln;
+
+		ZP sr_2s = _primroot_n(ln, k), sr_2si = invert(sr_2s, k);	// (-1)^{1/2s}
+		for (size_t s = n / 4; s >= 1; s /= 2)
+		{
+			const ZP sr_s = mul(sr_2s, sr_2s, k), sr_si = mul(sr_2si, sr_2si, k);	// (-1)^{1/s}
+
+			ZP t_j = sr_2s, ti_j = sr_2si;
+			for (size_t j = 0; j < s; ++j)
+			{
+				const size_t jr = _bitrev(j, s);
+				w_Q[s + jr] = t_j; wi_Q[s + jr] = ti_j;
+				t_j = mul(t_j, sr_s, k); ti_j = mul(ti_j, sr_si, k);
+			}
+
+			sr_2s = sr_s; sr_2si = sr_si;
+		}
+
+		w_Q[0] = Mod::toMonty(w_Q[1], k);
+	}
+};
+
+template<size_t SIZE>
+class RNS
+{
+protected:
+	ZP _r[SIZE];
+
+	RNS & _add(const RNS & rhs) { for (size_t k = 0; k < SIZE; ++k) _r[k] = Mod::add(_r[k], rhs._r[k], k); return *this; }
+	RNS & _sub(const RNS & rhs) { for (size_t k = 0; k < SIZE; ++k) _r[k] = Mod::sub(_r[k], rhs._r[k], k); return *this; }
+	RNS & _mul(const RNS & rhs) { for (size_t k = 0; k < SIZE; ++k) _r[k] = Mod::mul(_r[k], rhs._r[k], k); return *this; }
+
+	RNS & _toMonty() { for (size_t k = 0; k < SIZE; ++k) _r[k] = Mod::toMonty(_r[k], k); return *this; }
+
+public:
+	explicit RNS(const uint_32 n) { for (size_t k = 0; k < SIZE; ++k) _r[k] = ZP(n); }
+	explicit RNS(const uint_32 * const n) { for (size_t k = 0; k < SIZE; ++k) _r[k] = ZP(n[k]); }
+
+	const ZP & get_r(const size_t k) const { return _r[k]; }
+};
+
+class RNS1 : public RNS<1>
+{
+public:
+	typedef int_32 big_type;
+
+private:
+	// Chinese remainder theorem
+	finline int_32 garner1() const { return Mod::get_i32(_r[0], 0); }
+
+public:
+	explicit RNS1(const uint_32 n) : RNS(n) {}
+	explicit RNS1(const uint_32 * const n) : RNS(n) {}
+
+	big_type getS_i() const { return garner1(); }
+};
+
+
+template<int LN>
+class transformGPU : public transform
+{
+private:
+	static const size_t Reg_w = 0, Reg_mul = 1, Reg0 = 2;
+	const size_t _prm_count, _pck_factor, _reg_count;
+	const uint32_t _base;
+	engine<LN> * _p_engine = nullptr;
+	ZP * _buf = nullptr;
+
+public:
+	transformGPU(const uint32_t b, const uint32_t ln, const size_t prm_count, const size_t pck_factor,
+				 const bool isBoinc, const size_t device, const size_t num_regs,
+				 const cl_platform_id boinc_platform_id, const cl_device_id boinc_device_id, const bool verbose)
+		: transform(size_t(1) << ln, ln, b, EKind::NTTpck), _prm_count(prm_count), _pck_factor(pck_factor), _reg_count(Reg0 + num_regs), _base(b)
+	{
+		const size_t n = size_t(1) << ln;
+		const size_t reg_count = _reg_count;
+
+		const bool is_boinc_platform = isBoinc && (boinc_device_id != 0) && (boinc_platform_id != 0);
+		const platform eng_platform = is_boinc_platform ? platform(boinc_platform_id, boinc_device_id) : platform();
+
+		_p_engine = new engine<LN>(eng_platform, is_boinc_platform ? 0 : device, prm_count, pck_factor, verbose);
+
+		std::ostringstream src;
+
+		src << "#define LN_SZ\t" << LN << std::endl;
+		src << "#define N_SZ\t" << n << "u" << std::endl;
+		src << "#define BASE\t" << b << std::endl;	//	TODO	parameter
+		src << "#define PRM_COUNT\t" << prm_count << std::endl;
+		src << "#define PCK_FACTOR\t" << pck_factor << std::endl;
+
+		for (size_t k = 0; k < Mod::PSIZE; ++k)
+		{
+			src << "#define P" << k << "\t" << Mod::P[k] << "u" << std::endl;
+			src << "#define Q" << k << "\t" << Mod::Q[k] << "u" << std::endl;
+			src << "#define RSQ" << k << "\t" << Mod::rsq[k] << "u" << std::endl;
+		}
+
+		// Not converted into Montgomery form such that output is converted out of MF
+		src << "#define CNORM\tconst uint c_norm[" << prm_count << "] = { " << Mod::norm(LN - 1, 0) << "u";
+		for (size_t k = 1; k < prm_count; ++k) src << ", " << Mod::norm(LN - 1, k) << "u";
+		src << " };" << std::endl;
+
+		const ZP base = b;
+		src << "#define CBASE\tconst uint c_base[" << prm_count << "] = { " << Mod::toMonty(base, 0) << "u";
+		for (size_t k = 1; k < prm_count; ++k) src << ", " << Mod::toMonty(base, k) << "u";
+		src << " };" << std::endl;
+
+		for (size_t i = 1; i < prm_count; ++i)
+		{
+			for (size_t j = 0; j < i; ++j)
+			{
+				src << "#define INVP" << i << "_P" << j << "\t" << Mod::invert(Mod::toMonty(Mod::P[i], j), j) << "u" << std::endl;
+			}
+		}
+
+		const uint_128 P4567 = uint_128::mul(Mod::P[4] * uint_64(Mod::P[5]), Mod::P[6] * uint_64(Mod::P[7]));
+		src << "#define P4567_LO\t" << P4567.lo() << "ul"  << std::endl;
+		src << "#define P4567_HI\t" << P4567.hi() << "ul"  << std::endl;
+
+		src << "#define CARRY_LENGTH\t" << CARRY_LENGTH << "u"  << std::endl;
+		src << "#define CARRY_WG_SZ\t" << _p_engine->get_carry_workgroup_size() << "u" << std::endl;
+
+		src << "#define Z_OFFSET\t" << reg_count * n << "u" << std::endl;
+		src << "#define REG0\t" << Reg0 << std::endl;
+		src << "#define REG_XP\t" << Reg_mul << std::endl;
+
+		src << "#define BLK16\t" << BLK16 << std::endl;
+		src << "#define BLK32\t" << BLK32 << std::endl;
+		src << "#define BLK64\t" << BLK64 << std::endl;
+		src << "#define BLK128\t" << BLK128 << std::endl;
+		src << "#define BLK256\t" << BLK256 << std::endl;
+		src << "#define BLK512\t" << BLK512 << std::endl;
+		src << "#define BLK1024\t" << BLK1024 << std::endl;
+		src << "#define BLK2048\t" << BLK2048 << std::endl;
+
+		src << "#define CHUNK64\t" << CHUNK64 << std::endl;
+		src << "#define CHUNK512\t" << CHUNK512 << std::endl;
+
+		if (!_p_engine->readOpenCL("ocl/kernel_pck.cl", "src/ocl/kernel_pck.h", "src_ocl_kernel", src)) src << src_ocl_kernel;
+
+		_p_engine->loadProgram(src.str());
+		_p_engine->alloc_memory(reg_count);
+		_p_engine->create_kernels();
+
+		_buf = new ZP[prm_count * n];
+
+		for (size_t k = 0; k < prm_count; ++k)
+		{
+			Mod::set_roots(&_buf[0 * (n / 2)], &_buf[1 * (n / 2)], LN, k);
+			_p_engine->write_memory(k * reg_count + Reg_w, _buf);
+		}
+	}
+
+	virtual ~transformGPU()
+	{
+		delete[] _buf;
+
+		_p_engine->release_kernels();
+		_p_engine->release_memory();
+		_p_engine->clearProgram();
+		delete _p_engine;
+	}
+
+	size_t getMemSize() const override { return 0; }	// _mem_size; }
+	size_t getCacheSize() const override { return 0; }	//_cache_size; }
+
+private:
+	finline void NTT_forward8(const size_t reg_x)
+	{
+		if (LN <= 12) _p_engine->forward8_0(reg_x);
+		else if (LN <= 16) _p_engine->forward64_0(reg_x);
+		else _p_engine->forward512_0(reg_x);
+
+		if (LN >= 21) _p_engine->forward8(reg_x, LN - 3 - 9, 512);
+	}
+
+	finline void NTT_inverse8()
+	{
+		if (LN >= 21) _p_engine->backward8(LN - 3 - 9, 512);
+
+		if (LN <= 12) _p_engine->backward8_0();
+		else if (LN <= 16) _p_engine->backward64_0();
+		else _p_engine->backward512_0();
+	}
+
+protected:
+	void getZi(int32_t * const zi) const override
+	{
+		const size_t n = size_t(1) << LN;
+		const int_32 base = int_32(_base);
+		const size_t pck_factor = _pck_factor, reg_count = _reg_count;
+		ZP * const buf = _buf;
+
+		for (size_t l = 0; l < pck_factor; ++l) _p_engine->read_memory(l * reg_count + Reg0, &buf[l * n]);
+
+		long fr = 0;
+		if (pck_factor == 1)
+		{
+			RNS1::big_type f = 0;
+			for (size_t i = 0; i < n; ++i)
+			{
+				f += RNS1(buf[i]).getS_i();
+				const int_32 r = int_32(f % base);
+				f /= base;
+				zi[i] = r;
+			}
+			if (f != 0) zi[0] -= int32_t(f);
+		}
+	}
+
+	void setZi(const int32_t * const zi) override
+	{
+		// const size_t size = getSize();
+
+		// ZP * const z = _z;
+		// for (size_t i = 0; i < size; ++i)
+		// {
+		// 	z[0 * size + i] = ZP1().set_int(zi[i]);
+		// 	if (RNS_SIZE >= 2) z[1 * size + i] = ZP2().set_int(zi[i]);
+		// 	if (RNS_SIZE >= 3) z[2 * size + i] = ZP3().set_int(zi[i]);
+		// }
+		// _pEngine->writeMemory_z(z);
+	}
+
+public:
+	bool readContext(file & cFile, const size_t nregs) override
+	{
+		// int kind = 0;
+		// if (!cFile.read(reinterpret_cast<char *>(&kind), sizeof(kind))) return false;
+		// if (kind != static_cast<int>(getKind())) return false;
+
+		// const size_t size = getSize(), num_regs = (nregs != 0) ? nregs : _num_regs;
+
+		// if (!cFile.read(reinterpret_cast<char *>(_z), RNS_SIZE * size * num_regs * sizeof(ZP))) return false;
+		// _pEngine->writeMemory_z(_z, num_regs);
+
+		// return true;
+		return false;
+	}
+
+	void saveContext(file & cFile, const size_t nregs) const override
+	{
+		// const int kind = static_cast<int>(getKind());
+		// if (!cFile.write(reinterpret_cast<const char *>(&kind), sizeof(kind))) return;
+
+		// const size_t size = getSize(), num_regs = (nregs != 0) ? nregs : _num_regs;
+
+		// _pEngine->readMemory_z(_z, num_regs);
+		// if (!cFile.write(reinterpret_cast<const char *>(_z), RNS_SIZE * size * num_regs * sizeof(ZP))) return;
+	}
+
+	void set(const uint32_t a) override
+	{
+		_p_engine->set(uint_32(a));
+	}
+
+	void squareMul(const int32_t a) override
+	{
+		NTT_forward8(Reg0);
+		_p_engine->square();
+		NTT_inverse8();
+		_p_engine->carry_mul(uint_32(a));
+	}
+
+	void squareDup(const bool dup) override { squareMul(dup ? 2 : 1); }
+
+	void initMultiplicand(const size_t src) override
+	{
+		_p_engine->copy(Reg_mul, Reg0 + src);
+		NTT_forward8(Reg_mul);
+		_p_engine->fwd();
+	}
+
+	void mul() override
+	{
+		NTT_forward8(Reg0);
+		_p_engine->mul();
+		NTT_inverse8();
+		_p_engine->carry_mul(1u);
+	}
+
+	void copy(const size_t dst, const size_t src) const override
+	{
+		_p_engine->copy(Reg0 + dst, Reg0 + src);
+	}
+};

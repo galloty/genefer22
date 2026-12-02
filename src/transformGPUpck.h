@@ -168,6 +168,33 @@ public:
 	big_type getS_i() const { return garner1(); }
 };
 
+class RNS2 : public RNS<2>
+{
+public:
+	typedef int_64 big_type;
+
+private:
+	// Chinese remainder theorem
+	finline int_64 garner2() const
+	{
+		static const uint_32 P0 = Mod::P[0], P1 = Mod::P[1];
+		static const ZP INVP1_P0 = Mod::invert(Mod::toMonty(P1, 0), 0);	// P2 < P1
+
+		// convert to mixed-radix representation
+		const uint_32 u1 = _r[1];
+		const uint_32 u0 = Mod::submul(_r[0], u1, INVP1_P0, 0);
+		const int_32 i0 = (u0 > P0 / 2) ? (int_32)(u0 - P0) : (int_32)(u0);
+
+		return (int_64)(P1) * i0 + u1;
+	}
+
+public:
+	explicit RNS2(const uint_32 n) : RNS(n) {}
+	explicit RNS2(const uint_32 * const n) : RNS(n) {}
+
+	big_type getS_i() const { return garner2(); }
+};
+
 
 template<int LN>
 class transformGPU : public transform
@@ -185,7 +212,7 @@ public:
 				 const cl_platform_id boinc_platform_id, const cl_device_id boinc_device_id, const bool verbose)
 		: transform(size_t(1) << ln, ln, b, EKind::NTTpck), _prm_count(prm_count), _pck_factor(pck_factor), _reg_count(Reg0 + num_regs), _base(b)
 	{
-		const size_t n = size_t(1) << ln;
+		const size_t n = size_t(1) << LN;
 		const size_t reg_count = _reg_count;
 
 		const bool is_boinc_platform = isBoinc && (boinc_device_id != 0) && (boinc_platform_id != 0);
@@ -306,7 +333,6 @@ protected:
 
 		for (size_t l = 0; l < pck_factor; ++l) _p_engine->read_memory(l * reg_count + Reg0, &buf[l * n]);
 
-		long fr = 0;
 		if (pck_factor == 1)
 		{
 			RNS1::big_type f = 0;
@@ -316,6 +342,22 @@ protected:
 				const int_32 r = int_32(f % base);
 				f /= base;
 				zi[i] = r;
+			}
+			if (f != 0) zi[0] -= int32_t(f);
+		}
+		else if (pck_factor == 2)
+		{
+			RNS2::big_type f = 0;
+			for (size_t i = 0; i < n; ++i)
+			{
+				uint_32 u[2]; for (size_t l = 0; l < 2; ++l) u[l] = buf[l * n + i];
+				f += RNS2(u).getS_i();
+
+				const int_32 r0 = int_32(f % base);
+				f /= base;
+				const int_32 r1 = int_32(f % base);
+				f /= base;
+				zi[2 * i + 0] = r0; zi[2 * i + 1] = r1;
 			}
 			if (f != 0) zi[0] -= int32_t(f);
 		}

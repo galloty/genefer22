@@ -152,11 +152,9 @@ INLINE ZP submulmod(const ZP lhs, const ZP rhs, const ZP m, const ZP p, const ZP
 }
 
 INLINE uint_32 set_i32(const int_32 i, const uint_32 p) { return (uint_32)(i) + ((i < 0) ? p : 0); }
-INLINE int_32 get_i32(const uint_32 u, const uint_32 p) { return (int_32)(u - ((u >= p / 2) ? p : 0)); }
 
 typedef struct { ZP r[PRM_COUNT]; } RNS_K;
 
-INLINE RNS_K setK_u32(const uint_32 n) { RNS_K r; for (sz_t k = 0; k < PRM_COUNT; ++k) r.r[k] = n; return r; }
 INLINE RNS_K setK_i32(const int_32 i) { RNS_K r; for (sz_t k = 0; k < PRM_COUNT; ++k) r.r[k] = set_i32(i, g_pq[k].s0); return r; }
 
 INLINE RNS_K addmodK(const RNS_K lhs, const RNS_K rhs)
@@ -177,7 +175,7 @@ INLINE RNS_K mulmodK(const RNS_K lhs, const RNS_K rhs)
 INLINE RNS_K NORM_K() { CNORM; RNS_K r; for (sz_t k = 0; k < PRM_COUNT; ++k) r.r[k] = c_norm[k]; return r; }
 INLINE RNS_K RBASE_K() { CBASE; RNS_K r; for (sz_t k = 0; k < PRM_COUNT; ++k) r.r[k] = c_base[k]; return r; }
 
-typedef struct { int_32 r[PCK_FACTOR]; } pck_type;
+typedef struct { int_32 r[PCK_FACTOR]; } pck_type;	// TODO if PCK_FACTOR >= 2 int_64 PCK_FACTOR/2
 
 // --- I/O ---
 
@@ -1218,23 +1216,9 @@ INLINE big_type big_add(const big_type x, const big_type y) { big_type r; r.l[0]
 INLINE big_type big_sub(const big_type x, const big_type y) { big_type r; r.l[0] = x.l[0] - y.l[0]; return r; }
 INLINE big_type big_neg(const big_type x) { big_type r; r.l[0] = -x.l[0]; return r; }
 INLINE big_type big_inc(const big_type x) { big_type r; r.l[0] = x.l[0] + 1; return r; }
-INLINE big_type big_add_pck(const big_type x, const pck_type y) { big_type r; r.l[0] = x.l[0] + (int_64)(y.r[0]); return r; }	// PCK_FACTOR = 1
+INLINE big_type big_add_pck(const big_type x, const pck_type y) { big_type r; r.l[0] = x.l[0] + y.r[0]; return r; }	// PCK_FACTOR = 1
 INLINE big_type big_mul_u32(const big_type x, const uint_32 y) { big_type r; r.l[0] = x.l[0] * (int_64)(y); return r; }
-INLINE big_type big_div(const big_type x, const uint_32 d)
-{
-	big_type r;
-	// int_32 y = (int_32)(x.l[0] % d);
-	// if (y < 0) y += d;
-	// r.l[0] = (x.l[0] - y) / d;
-	r.l[0] = x.l[0] / d;
-	return r;
-}
-
-INLINE bool big_ge_pow_2_s(const big_type x, const int s)	// x >= 2^s
-{
-	if (x.l[0] < 0) return false;
-	return ((x.l[0] >> s) != 0);
-}
+INLINE int_32 big_div_rem(big_type * const x, const int_32 d) { const int_32 r = (int_32)(x->l[0] % d); x->l[0] /= d; return r; }
 
 INLINE big_type garner2(const ZP r0, const ZP r1)
 {
@@ -1328,6 +1312,12 @@ typedef struct { uint_64 l[BIG_LSIZE]; HTYPE h; } big_type;
 
 INLINE big_type big_zero() { big_type r; for (sz_t i = 0; i < BIG_LSIZE; ++i) r.l[i] = 0; r.h = 0; return r; }
 
+INLINE big_type big_set_u64(const uint_64 x)
+{
+	big_type r; r.l[0] = x; for (sz_t i = 1; i < BIG_LSIZE; ++i) r.l[i] = 0; r.h = 0;
+	return r;
+}
+
 INLINE big_type big_set_i64(const int_64 x)
 {
 	big_type r; r.l[0] = (uint_64)(x);
@@ -1393,8 +1383,12 @@ INLINE big_type big_neg(const big_type x) { return big_sub(big_zero(), x); }
 
 INLINE big_type big_add_u64(const big_type x, const uint_64 y)
 {
-	big_type t; t.l[0] = y; for (sz_t i = 1; i < BIG_LSIZE; ++i) t.l[i] = 0; t.h = 0;
-	return big_add(x, t);
+	return big_add(x, big_set_u64(y));
+}
+
+INLINE big_type big_add_i64(const big_type x, const int_64 y)
+{
+	return big_add(x, big_set_i64(y));
 }
 
 INLINE big_type big_add_u32(const big_type x, const uint_32 y) { return big_add_u64(x, (uint_64)(y)); }
@@ -1441,32 +1435,33 @@ INLINE big_type big_mul_u64(const big_type x, const uint_64 y)
 
 #endif
 
-INLINE big_type big_rshift(const big_type x, const int s)	// s != 0
+INLINE int_32 big_div_rem(big_type * const x, const int_32 d)
 {
-	big_type r;
-	for (sz_t i = 0; i < BIG_LSIZE - 1; ++i) r.l[i] = (x.l[i] >> s) | (x.l[i + 1] << (64 - s));
-	const int_64 h = x.h;	// 64-bit shift
-	r.l[BIG_LSIZE - 1] = (x.l[BIG_LSIZE - 1] >> s) | (uint_64)(h << (64 - s));
-	r.h = (HTYPE)(h >> s);
+	big_type xu = (x->h < 0) ? big_neg(*x) : (*x);
+
+	int_32 r = xu.h % d; xu.h /= d;
+	for (sz_t i = 0; i < BIG_LSIZE; ++i)
+	{
+		const uint_64 t = xu.l[BIG_LSIZE - 1 - i];
+		int_64 h = (int_64)(uint_32)(t >> 32) + ((int_64)(r) << 32);
+		r = (int_32)(h % d); h /= d;
+		int_64 l = (int_64)(uint_32)(t) + ((int_64)(r) << 32);
+		r = (int_32)(l % d); l /= d;
+		xu.l[BIG_LSIZE - 1 - i] = ((uint_64)(h) << 32) | (uint_32)(l);
+	}
+
+	if (x->h < 0) r = -r;
+	(*x) = (x->h < 0) ? big_neg(xu) : xu;
 	return r;
 }
 
 #if (PCK_FACTOR == 1)
 
-INLINE big_type big_add_pck(const big_type x, const pck_type y) { return big_add_u64(x, y.r[0]); }
+INLINE big_type big_add_pck(const big_type x, const pck_type y) { return big_add_i64(x, y.r[0]); }
 
 #elif (PCK_FACTOR == 2)
 
-INLINE big_type big_add_pck(const big_type x, const pck_type y) { return big_add_u64(x, y.r[0] + ((uint_64)(BASE) * y.r[1])); }
-
-INLINE bool big_ge_pow_2_s(const big_type x, const int s)	// x >= 2^s
-{
-	if (x.h < 0) return false;
-	// PCK_FACTOR = 2 then s < 64
-	if (x.h != 0) return true;
-	for (sz_t i = 1; i < BIG_LSIZE; ++i) if (x.l[i] != 0) return true;
-	return ((x.l[0] >> s) != 0);
-}
+INLINE big_type big_add_pck(const big_type x, const pck_type y) { return big_add_i64(x, y.r[0] + (int_64)(BASE) * y.r[1]); }
 
 #elif (PCK_FACTOR == 4)
 
@@ -1480,23 +1475,6 @@ INLINE big_type big_add_pck(const big_type x, const pck_type y)
 	for (sz_t i = 2; i < BIG_LSIZE; ++i) t.l[i] = 0;
 	t.h = 0;
 	return big_add(x, t);
-}
-
-INLINE bool big_ge_pow_2_s(const big_type x, const int s)	// x >= 2^s
-{
-	if (x.h < 0) return false;
-	// PCK_FACTOR = 4 then s < 128
-	if (x.h != 0) return true;
-	if (s < 64)
-	{
-		for (sz_t i = 1; i < BIG_LSIZE; ++i) if (x.l[i] != 0) return true;
-		return ((x.l[0] >> s) != 0);
-	}
-	else
-	{
-		for (sz_t i = 2; i < BIG_LSIZE; ++i) if (x.l[i] != 0) return true;
-		return ((x.l[1] >> (s - 64)) != 0);
-	}
 }
 
 #endif
@@ -1663,59 +1641,48 @@ INLINE big_type getK_i(const RNS_K r) { return garner8(r.r[0], r.r[1], r.r[2], r
 
 #endif
 
-INLINE RNS_K encode(const RNS_K x, const ZP r) { return addmodK(mulmodK(x, RBASE_K()), setK_u32(r)); }
+INLINE RNS_K encode(const RNS_K x, const int_32 r) { return addmodK(mulmodK(x, RBASE_K()), setK_i32(r)); }
 
 #if (PCK_FACTOR == 1)
 
 INLINE pck_type extract_shift(big_type * const f)
 {
-	pck_type r; r.r[0] = (*f).l[0] % BASE;
-
-	// int_32 y = (int_32)((*f).l[0] % BASE);
-	// if (y < 0) y += BASE;
-	// r.r[0] = (uint_32)(y);
-
-	(*f) = big_div((*f), BASE);
+	pck_type r; r.r[0] = big_div_rem(f, BASE);
 	return r;
 }
 
 INLINE RNS_K extract_encode(big_type * const f)
 {
 	const pck_type r = extract_shift(f);
-	// int_32 ri = (int_32)(r.r[0]);
-	// if (ri >= (int_32)(BASE / 2)) { ri -= (int_32)(BASE); (*f) = big_inc((*f)); }	// balanced
 	return setK_i32(r.r[0]);
 }
 
 INLINE RNS_K extract_encode_last(const big_type f)
 {
-	const int_32 r1 = (int_32)(f.l[0]);
-	return setK_i32(r1);
+	return setK_i32((int_32)(f.l[0]));
 }
 
 #elif (PCK_FACTOR == 2)
 
 INLINE pck_type extract_shift(big_type * const f)
 {
-	const uint_64 r01 = (*f).l[0] & (BASE2 - 1);
-	pck_type r; r.r[0] = (uint_32)(r01) & (BASE - 1); r.r[1] = (uint_32)(r01 >> LBASE);
-	(*f) = big_rshift((*f), 2 * LBASE);
+	pck_type r;
+	r.r[0] = big_div_rem(f, BASE);
+	r.r[1] = big_div_rem(f, BASE);
 	return r;
 }
 
 INLINE RNS_K extract_encode(big_type * const f)
 {
 	const pck_type r = extract_shift(f);
-	int_32 r1 = (int_32)(r.r[1]);
-	if (r1 >= (int_32)(BASE / 2)) { r1 -= (int_32)(BASE); (*f) = big_inc((*f)); }	// balanced
-	const RNS_K x = setK_i32(r1);
+	const RNS_K x = setK_i32(r.r[1]);
 	return encode(x, r.r[0]);
 }
 
 INLINE RNS_K extract_encode_last(const big_type f)
 {
 	const int_64 r01 = (int_64)(f.l[0]);
-	const uint_32 r0 = (uint_32)(r01) & (BASE - 1); const int_32 r1 = (int_32)(r01 >> LBASE);
+	const int_32 r0 = (int_32)(r01 % BASE), r1 = (int_32)(r01 / BASE);
 	const RNS_K x = setK_i32(r1);
 	return encode(x, r0);
 }

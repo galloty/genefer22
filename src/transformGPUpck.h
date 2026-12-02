@@ -94,7 +94,8 @@ public:
 		_rsq(one[8], P[8]), _rsq(one[9], P[9]), _rsq(one[10], P[10]), _rsq(one[11], P[11]),
 		_rsq(one[12], P[12]), _rsq(one[13], P[13]) };
 
-	static int_32 get_i32(const ZP & lhs, const size_t k) { return int_32(lhs - ((lhs >= P[k] / 2) ? P[k] : 0)); }
+	static int_32 get_i32(const ZP & u, const size_t k) { return int_32(u - ((u >= P[k] / 2) ? P[k] : 0)); }
+	static ZP set_i32(const int_32 & i, const size_t k) { return ZP(i) + ZP((i < 0) ? P[k] : 0); }
 
 	static ZP add(const ZP & lhs, const ZP & rhs, const size_t k) { return ZP(_add(lhs, rhs, P[k])); }
 	static ZP sub(const ZP & lhs, const ZP & rhs, const size_t k) { return ZP(_sub(lhs, rhs, P[k])); }
@@ -146,10 +147,13 @@ protected:
 	RNS & _toMonty() { for (size_t k = 0; k < SIZE; ++k) _r[k] = Mod::toMonty(_r[k], k); return *this; }
 
 public:
+	RNS() {}
 	explicit RNS(const uint_32 n) { for (size_t k = 0; k < SIZE; ++k) _r[k] = ZP(n); }
 	explicit RNS(const uint_32 * const n) { for (size_t k = 0; k < SIZE; ++k) _r[k] = ZP(n[k]); }
 
 	const ZP & get_r(const size_t k) const { return _r[k]; }
+
+	RNS & set_i(const int_32 i) { for (size_t k = 0; k < SIZE; ++k) _r[k] = Mod::set_i32(i, k); return *this; }
 };
 
 class RNS1 : public RNS<1>
@@ -162,8 +166,8 @@ private:
 	finline int_32 garner1() const { return Mod::get_i32(_r[0], 0); }
 
 public:
-	explicit RNS1(const uint_32 n) : RNS(n) {}
-	explicit RNS1(const uint_32 * const n) : RNS(n) {}
+	explicit RNS1(const ZP n) : RNS(n) {}
+	explicit RNS1(const ZP * const n) : RNS(n) {}
 
 	big_type getS_i() const { return garner1(); }
 };
@@ -189,11 +193,74 @@ private:
 	}
 
 public:
-	explicit RNS2(const uint_32 n) : RNS(n) {}
-	explicit RNS2(const uint_32 * const n) : RNS(n) {}
+	explicit RNS2() {}
+	explicit RNS2(const ZP n) : RNS(n) {}
+	explicit RNS2(const ZP * const n) : RNS(n) {}
 
 	big_type getS_i() const { return garner2(); }
 };
+
+class RNS4 : public RNS<4>
+{
+public:
+	typedef int_128 big_type;
+
+private:
+	finline int_128 garner4() const
+	{
+		static const uint_32 P0 = Mod::P[0], P1 = Mod::P[1], P2 = Mod::P[2], P3 = Mod::P[3];
+		static const uint_64 P23 = P2 * (uint_64)(P3);
+		static const ZP INVP1_P0 = Mod::invert(Mod::toMonty(P1, 0), 0);
+		static const ZP INVP2_P0 = Mod::invert(Mod::toMonty(P2, 0), 0);
+		static const ZP INVP3_P0 = Mod::invert(Mod::toMonty(P3, 0), 0);
+		static const ZP INVP2_P1 = Mod::invert(Mod::toMonty(P2, 1), 1);
+		static const ZP INVP3_P1 = Mod::invert(Mod::toMonty(P3, 1), 1);
+		static const ZP INVP3_P2 = Mod::invert(Mod::toMonty(P3, 2), 2);
+
+		// convert to mixed-radix representation, we must have P3 < P2 < P1 < P0
+		const uint_32 u3 = _r[3];
+		const uint_32 u2 = Mod::submul(_r[2], u3, INVP3_P2, 2);
+		const uint_32 u1 = Mod::submul(Mod::submul(_r[1], u3, INVP3_P1, 1), u2, INVP2_P1, 1);
+		const uint_32 u0 = Mod::submul(Mod::submul(Mod::submul(_r[0], u3, INVP3_P0, 0), u2, INVP2_P0, 0), u1, INVP1_P0, 0);
+		const int_32 i0 = (u0 > P0 / 2) ? (int_32)(u0 - P0) : (int_32)(u0);
+
+		const int_64 i01 = (int_64)(P1) * i0 + u1;
+		const uint_64 u23 = (uint_64)(P3) * u2 + u3;
+		return int_128::mad(P23, i01, u23);
+	}
+
+public:
+	RNS4() {}
+	explicit RNS4(const uint_32 n) : RNS(n) {}
+	explicit RNS4(const uint_32 * const n) : RNS(n) {}
+
+	RNS4 toMonty() const { RNS4 r = *this; r._toMonty(); return r; }
+	void encode(const int32_t rhs, const RNS4 & base) { _mul(base); RNS4 t; t.set_i(rhs); _add(t); }
+
+	big_type getS_i() const { return garner4(); }
+};
+
+#define CLASS_RNS(K) \
+class RNS##K : public RNS<K> \
+{ \
+public: \
+	RNS##K() {} \
+	explicit RNS##K(const uint_32 n) : RNS(n) {} \
+ \
+	RNS##K toMonty() const { RNS##K r = *this; r._toMonty(); return r; } \
+	void encode(const int32_t rhs, const RNS##K & base) { _mul(base); RNS##K t; t.set_i(rhs); _add(t); } \
+};
+
+CLASS_RNS(3);
+
+#define ENCODE_BUF(K) \
+const RNS##K rbase = RNS##K(base).toMonty(); \
+for (size_t i = 0; i < n; ++i) \
+{ \
+	size_t l = pck_factor - 1; \
+	RNS##K r; r.set_i(zi[pck_factor * i + l]); while (l > 0) {--l; r.encode(zi[pck_factor * i + l], rbase); } \
+	for (size_t k = 0; k < K; ++k) buf[k * n + i] = r.get_r(k); \
+}
 
 
 template<int LN>
@@ -339,9 +406,8 @@ protected:
 			for (size_t i = 0; i < n; ++i)
 			{
 				f += RNS1(buf[i]).getS_i();
-				const int_32 r = int_32(f % base);
+				zi[i] = int_32(f % base);
 				f /= base;
-				zi[i] = r;
 			}
 			if (f != 0) zi[0] -= int32_t(f);
 		}
@@ -350,14 +416,12 @@ protected:
 			RNS2::big_type f = 0;
 			for (size_t i = 0; i < n; ++i)
 			{
-				uint_32 u[2]; for (size_t l = 0; l < 2; ++l) u[l] = buf[l * n + i];
+				ZP u[2]; for (size_t l = 0; l < 2; ++l) u[l] = buf[l * n + i];
 				f += RNS2(u).getS_i();
-
-				const int_32 r0 = int_32(f % base);
-				f /= base;
-				const int_32 r1 = int_32(f % base);
-				f /= base;
-				zi[2 * i + 0] = r0; zi[2 * i + 1] = r1;
+				for (size_t l = 0; l < 2; ++l)
+				{
+					zi[2 * i + l] = int_32(f % base); f /= base;
+				}
 			}
 			if (f != 0) zi[0] -= int32_t(f);
 		}
@@ -365,16 +429,28 @@ protected:
 
 	void setZi(const int32_t * const zi) override
 	{
-		// const size_t size = getSize();
+		const size_t n = size_t(1) << LN;
+		const int_32 base = int_32(_base);
+		const size_t prm_count = _prm_count, pck_factor = _pck_factor, reg_count = _reg_count;
+		ZP * const buf = _buf;
 
-		// ZP * const z = _z;
-		// for (size_t i = 0; i < size; ++i)
-		// {
-		// 	z[0 * size + i] = ZP1().set_int(zi[i]);
-		// 	if (RNS_SIZE >= 2) z[1 * size + i] = ZP2().set_int(zi[i]);
-		// 	if (RNS_SIZE >= 3) z[2 * size + i] = ZP3().set_int(zi[i]);
-		// }
-		// _pEngine->writeMemory_z(z);
+		if (prm_count == 2)
+		{
+			for (size_t i = 0; i < n; ++i)
+			{
+				RNS2 r; r.set_i(zi[i]);
+				for (size_t k = 0; k < 2; ++k) buf[k * n + i] = r.get_r(k);
+			}
+		}
+		else if (prm_count == 3) { ENCODE_BUF(3); }
+		else if (prm_count == 4) { ENCODE_BUF(4); }
+		// else if (prm_count == 5) { ENCODE_BUF(5); }
+		// else if (prm_count == 6) { ENCODE_BUF(6); }
+		// else if (prm_count == 7) { ENCODE_BUF(7); }
+		// else if (prm_count == 8) { ENCODE_BUF(8); }
+		else {}	// TODO
+
+		for (size_t k = 0; k < prm_count; ++k) _p_engine->write_memory(k * reg_count + Reg0, &buf[k * n]);
 	}
 
 public:

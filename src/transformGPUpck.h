@@ -285,7 +285,7 @@ public:
 		const bool is_boinc_platform = isBoinc && (boinc_device_id != 0) && (boinc_platform_id != 0);
 		const platform eng_platform = is_boinc_platform ? platform(boinc_platform_id, boinc_device_id) : platform();
 
-		_p_engine = new engine<LN>(eng_platform, is_boinc_platform ? 0 : device, prm_count, pck_factor, verbose);
+		_p_engine = new engine<LN>(eng_platform, is_boinc_platform ? 0 : device, prm_count, pck_factor, b, verbose);
 
 		std::ostringstream src;
 
@@ -430,7 +430,7 @@ protected:
 	void setZi(const int32_t * const zi) override
 	{
 		const size_t n = size_t(1) << LN;
-		const int_32 base = int_32(_base);
+		const uint_32 base = _base;
 		const size_t prm_count = _prm_count, pck_factor = _pck_factor, reg_count = _reg_count;
 		ZP * const buf = _buf;
 

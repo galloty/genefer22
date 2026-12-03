@@ -37,6 +37,7 @@ class engine : public device
 {
 private:
 	const size_t _prm_count, _pck_factor;
+	const uint32_t _base;
 
 	cl_mem _reg, _carry;
 
@@ -62,8 +63,8 @@ private:
 	static constexpr int _carry_shift[24] = { 0, 0, 0, 1, 2, 3, 4, 5, 6, 7, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8 };
 
 public:
-	engine(const platform & platform, const size_t d, const size_t prm_count, const size_t pck_factor, const bool verbose)
-		: device(platform, d, verbose), _prm_count(prm_count), _pck_factor(pck_factor) {}
+	engine(const platform & platform, const size_t d, const size_t prm_count, const size_t pck_factor, const uint32_t b, const bool verbose)
+		: device(platform, d, verbose), _prm_count(prm_count), _pck_factor(pck_factor), _base(b) {}
 	virtual ~engine() {}
 
 	int get_carry_shift() const { return _carry_shift[LN]; }
@@ -115,6 +116,24 @@ private:
 	{
 		cl_kernel kernel = create_kernel(kernel_name);
 		_setKernelArg(kernel, 1, sizeof(cl_mem), &_carry);
+
+		const uint32_t base = _base; const uint64_t base2 = base * uint64_t(base);
+		const int base_shl_32 = __builtin_clzl(base);
+		const uint32_t base_32 = base << base_shl_32;	// 2^32/2 <= base_32 < 2^32
+		const uint32_t base_inv_32 = uint32_t((uint32_t(-1) | (uint64_t(~base_32) << 32)) / base_32);
+
+		const int base2_shl_64 = __builtin_clzll(base2);
+		const uint64_t base2_64 = base2 << base2_shl_64;	// 2^64/2 <= base2_64 < 2^64
+		const uint64_t base2_inv_64 = uint64_t((uint64_t(-1) | (__uint128_t(~base2_64) << 64)) / base2_64);
+
+		cl_ulong4 base_const;
+		base_const.s[0] = base2_64;
+		base_const.s[1] = base2_inv_64;
+		base_const.s[2] = uint32_t(base2_shl_64) | (uint64_t(base_shl_32) << 32);
+		base_const.s[3] = uint32_t(base_32) | (uint64_t(base_inv_32) << 32);
+
+		_setKernelArg(kernel, 2, sizeof(cl_ulong4), &base_const);
+
 		return kernel;
 	}
 
@@ -332,7 +351,7 @@ public:
 
 	void carry_mul(const uint_32 a)
 	{
-		_setKernelArg(_carry_mul, 2, sizeof(uint_32), &a);
+		_setKernelArg(_carry_mul, 3, sizeof(uint_32), &a);
 		_executeKernel(_carry_mul, (1u << LN) / CARRY_LENGTH, 1u << _carry_shift[LN]);
 		_executeKernel(_carry_complete, ((1u << LN) / CARRY_LENGTH) >> _carry_shift[LN]);
 	}

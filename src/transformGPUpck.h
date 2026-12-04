@@ -291,7 +291,6 @@ public:
 
 		src << "#define LN_SZ\t" << LN << std::endl;
 		src << "#define N_SZ\t" << n << "u" << std::endl;
-		src << "#define BASE\t" << b << std::endl;	//	TODO	parameter
 		src << "#define PRM_COUNT\t" << prm_count << std::endl;
 		src << "#define PCK_FACTOR\t" << pck_factor << std::endl;
 
@@ -307,7 +306,12 @@ public:
 		for (size_t k = 1; k < prm_count; ++k) src << ", " << Mod::norm(LN - 1, k) << "u";
 		src << " };" << std::endl;
 
-		const ZP base = b;
+		const ZP two31 = 1u << 31;
+		src << "#define CTWO31\tconst uint c_two31[" << prm_count << "] = { " << Mod::toMonty(two31, 0) << "u";
+		for (size_t k = 1; k < prm_count; ++k) src << ", " << Mod::toMonty(two31, k) << "u";
+		src << " };" << std::endl;
+
+		const ZP base = b;	// TODO parameter
 		src << "#define CBASE\tconst uint c_base[" << prm_count << "] = { " << Mod::toMonty(base, 0) << "u";
 		for (size_t k = 1; k < prm_count; ++k) src << ", " << Mod::toMonty(base, k) << "u";
 		src << " };" << std::endl;

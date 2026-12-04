@@ -18,7 +18,6 @@ Please give feedback to the authors if improvement is realized. It is distribute
 #if !defined(N_SZ)
 #define LN_SZ			10
 #define N_SZ			1024u
-#define BASE			10000
 #define PRM_COUNT		4
 #define PCK_FACTOR		2
 #define P0				4194304001u
@@ -64,6 +63,7 @@ Please give feedback to the authors if improvement is realized. It is distribute
 #define Q13				2013265921u
 #define RSQ13			773725730u
 #define CNORM			const uint c_norm[4] = { 3670016001u, 3567255553u, 3449815041u, 3405774849u };
+#define CTWO31			const uint c_two31[4] = { 116232553u, 3760650941u, 1905249207u, 851588344u };
 #define CBASE			const uint c_base[4] = { 3174786139u, 3997810352u, 1461973742u, 212897086u };
 #define INVP1_P0		1797558821u
 #define INVP2_P0		3075822917u
@@ -96,7 +96,6 @@ typedef int		int_32;
 typedef ulong	uint_64;
 typedef long	int_64;
 typedef uint2	uint2_32;
-typedef int2	int2_32;
 typedef uint4	uint4_32;
 
 // --- modular arithmetic
@@ -156,6 +155,7 @@ INLINE uint_32 set_i32(const int_32 i, const uint_32 p) { return (uint_32)(i) + 
 
 typedef struct { ZP r[PRM_COUNT]; } RNS_K;
 
+INLINE RNS_K setK_u32(const uint_32 u) { RNS_K r; for (sz_t k = 0; k < PRM_COUNT; ++k) r.r[k] = u; return r; }
 INLINE RNS_K setK_i32(const int_32 i) { RNS_K r; for (sz_t k = 0; k < PRM_COUNT; ++k) r.r[k] = set_i32(i, g_pq[k].s0); return r; }
 
 INLINE RNS_K addmodK(const RNS_K lhs, const RNS_K rhs)
@@ -174,7 +174,8 @@ INLINE RNS_K mulmodK(const RNS_K lhs, const RNS_K rhs)
 }
 
 INLINE RNS_K NORM_K() { CNORM; RNS_K r; for (sz_t k = 0; k < PRM_COUNT; ++k) r.r[k] = c_norm[k]; return r; }
-INLINE RNS_K RBASE_K() { CBASE; RNS_K r; for (sz_t k = 0; k < PRM_COUNT; ++k) r.r[k] = c_base[k]; return r; }
+INLINE RNS_K BASE_K() { CBASE; RNS_K r; for (sz_t k = 0; k < PRM_COUNT; ++k) r.r[k] = c_base[k]; return r; }
+INLINE RNS_K TWO31_K() { CTWO31; RNS_K r; for (sz_t k = 0; k < PRM_COUNT; ++k) r.r[k] = c_two31[k]; return r; }
 
 #if (PCK_FACTOR == 1)
 typedef struct { int_32 r; } pck_type;
@@ -1214,8 +1215,6 @@ void fwd2048(__global ZP * restrict const regm)
 
 // --- carry ---
 
-#define BASE2		(BASE * (uint_64)(BASE))
-
 // carry-in and carry-out addition
 INLINE uint_64 _addcc(const uint_64 a, const uint_64 b, bool * const carry)
 {
@@ -1280,7 +1279,6 @@ INLINE int_32 _divrem64_32(int_64 * const x, const uint_32 ds, const uint_32 din
 	const bool is_neg = ((*x) < 0);
 	uint_64 u = abs(*x);
 	const uint_32 ru = _udivrem64_32(&u, ds, dinv, shift);
-	int2_32 r;
 	(*x) = is_neg ? -(int_64)(u) : (int_64)(u);
 	return is_neg ? -(int_32)(ru) : (int_32)(ru);
 }
@@ -1749,7 +1747,8 @@ INLINE big_type getK_i(const RNS_K r) { return garner8(r.r[0], r.r[1], r.r[2], r
 
 #endif
 
-INLINE RNS_K encode(const RNS_K x, const int_32 r) { return addmodK(mulmodK(x, RBASE_K()), setK_i32(r)); }
+INLINE RNS_K encode(const RNS_K x, const int_32 r) { return addmodK(mulmodK(x, BASE_K()), setK_i32(r)); }
+INLINE RNS_K encode31(const RNS_K x, const uint_32 r) { return addmodK(mulmodK(x, TWO31_K()), setK_u32(r)); }
 
 #if (PCK_FACTOR == 1)
 
@@ -1795,10 +1794,9 @@ INLINE RNS_K extract_encode(big_type * const f, const ulong4 base_const)
 	const uint_32 base_32 = (uint_32)(base_const.s3), base_inv_32 = (uint_32)(base_const.s3 >> 32);
 
 	const pck_type r = extract_shift(f, base_const);
-	int_64 r01 = r.r[0];
-	const int_32 r0 = _divrem64_32(&r01, base_32, base_inv_32, base_shl_32);
-	const RNS_K x = setK_i32((int_32)(r01));
-	return encode(x, r0);
+	const uint_32 r0 = (uint_32)(r.r[0]) & ((1u << 31) - 1); const int_32 r1 = (int_32)(r.r[0] >> 31);
+	const RNS_K x = setK_i32(r1);
+	return encode31(x, r0);
 }
 
 INLINE RNS_K extract_encode_last(const big_type f, const ulong4 base_const)
@@ -1806,10 +1804,10 @@ INLINE RNS_K extract_encode_last(const big_type f, const ulong4 base_const)
 	const int base_shl_32 = (int)(base_const.s2 >> 32);
 	const uint_32 base_32 = (uint_32)(base_const.s3), base_inv_32 = (uint_32)(base_const.s3 >> 32);
 
-	int_64 r01 = (int_64)(f.l[0]);
-	const int_32 r0 = _divrem64_32(&r01, base_32, base_inv_32, base_shl_32);
-	const RNS_K x = setK_i32((int_32)(r01));
-	return encode(x, r0);
+	const int_64 r = (int_64)(f.l[0]);
+	const uint_32 r0 = (uint_32)(r) & ((1u << 31) - 1); const int_32 r1 = (int_32)(r >> 31);
+	const RNS_K x = setK_i32(r1);
+	return encode31(x, r0);
 }
 
 #elif (PCK_FACTOR == 4)

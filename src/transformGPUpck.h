@@ -458,30 +458,57 @@ protected:
 	}
 
 public:
-	bool readContext(file & cFile, const size_t nregs) override
+	bool readContext(file & cfile, const size_t nregs) override
 	{
-		// int kind = 0;
-		// if (!cFile.read(reinterpret_cast<char *>(&kind), sizeof(kind))) return false;
-		// if (kind != static_cast<int>(getKind())) return false;
+		const size_t n = size_t(1) << LN;
+		const size_t reg_count = _reg_count;
+		const size_t num_regs = (nregs != 0) ? nregs : reg_count - Reg0;
+		ZP * const buf = _buf;
 
-		// const size_t size = getSize(), num_regs = (nregs != 0) ? nregs : _num_regs;
-
-		// if (!cFile.read(reinterpret_cast<char *>(_z), RNS_SIZE * size * num_regs * sizeof(ZP))) return false;
-		// _pEngine->writeMemory_z(_z, num_regs);
-
-		// return true;
-		return false;
+		int kind = 0; if (!cfile.read(reinterpret_cast<char *>(&kind), sizeof(kind))) return false;
+		if (kind != static_cast<int>(getKind())) return false;
+		uint32_t prm_count = 0; if (!cfile.read(reinterpret_cast<char *>(&prm_count), sizeof(prm_count))) return false;
+		if (prm_count != _prm_count) return false;
+		uint32_t pck_factor = 0; if (!cfile.read(reinterpret_cast<char *>(&pck_factor), sizeof(pck_factor))) return false;
+		if (pck_factor != _pck_factor) return false;
+		uint32_t n32; if (!cfile.read(reinterpret_cast<char *>(&n32), sizeof(n32))) return false;
+		if (n32 != n) return false;
+		
+		for (size_t k = 0; k < _prm_count; ++k)
+		{
+			for (size_t i = 0; i < num_regs; ++i)
+			{
+				if (!cfile.read(reinterpret_cast<char *>(buf), n * sizeof(ZP))) return false;
+				_p_engine->write_memory(k * reg_count + Reg0 + i, buf);
+			}
+		}
+		return true;
 	}
 
-	void saveContext(file & cFile, const size_t nregs) const override
+	void saveContext(file & cfile, const size_t nregs) const override
 	{
-		// const int kind = static_cast<int>(getKind());
-		// if (!cFile.write(reinterpret_cast<const char *>(&kind), sizeof(kind))) return;
+		const size_t n = size_t(1) << LN;
+		const size_t reg_count = _reg_count;
+		const size_t num_regs = (nregs != 0) ? nregs : reg_count - Reg0;
+		ZP * const buf = _buf;
 
-		// const size_t size = getSize(), num_regs = (nregs != 0) ? nregs : _num_regs;
+		const int kind = static_cast<int>(getKind());
+		if (!cfile.write(reinterpret_cast<const char *>(&kind), sizeof(kind))) return;
+		const uint32_t prm_count = uint32_t(_prm_count);
+		if (!cfile.write(reinterpret_cast<const char *>(&prm_count), sizeof(prm_count))) return;
+		const uint32_t pck_factor = uint32_t(_pck_factor);
+		if (!cfile.write(reinterpret_cast<const char *>(&pck_factor), sizeof(pck_factor))) return;
+		const uint32_t n32 = uint32_t(n);
+		if (!cfile.write(reinterpret_cast<const char *>(&n32), sizeof(n32))) return;
 
-		// _pEngine->readMemory_z(_z, num_regs);
-		// if (!cFile.write(reinterpret_cast<const char *>(_z), RNS_SIZE * size * num_regs * sizeof(ZP))) return;
+		for (size_t k = 0; k < _prm_count; ++k)
+		{
+			for (size_t i = 0; i < num_regs; ++i)
+			{
+				_p_engine->read_memory(k * reg_count + Reg0 + i, buf);
+				if (!cfile.write(reinterpret_cast<const char *>(buf), n * sizeof(ZP))) return;
+			}
+		}
 	}
 
 	void set(const uint32_t a) override

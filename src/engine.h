@@ -89,7 +89,7 @@ public:
 		_carry = _createBuffer(CL_MEM_READ_WRITE, carry_size);
 
 		_data_size = reg_size + carry_size;
-		_cache_size = _data_size - 2 * size;	// - Reg2 & Reg_one
+		_cache_size = 2 * size;	// R0 and w + wi, 1 <= s <= n / 4
 	}
 
 	void release_memory()

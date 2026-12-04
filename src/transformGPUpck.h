@@ -270,14 +270,15 @@ private:
 	static const size_t Reg_w = 0, Reg_mul = 1, Reg0 = 2;
 	const size_t _prm_count, _pck_factor, _reg_count;
 	const uint32_t _base;
+	ZP * const _buf = nullptr;
 	engine<LN> * _p_engine = nullptr;
-	ZP * _buf = nullptr;
 
 public:
 	transformGPU(const uint32_t b, const uint32_t ln, const size_t prm_count, const size_t pck_factor,
 				 const bool isBoinc, const size_t device, const size_t num_regs,
 				 const cl_platform_id boinc_platform_id, const cl_device_id boinc_device_id, const bool verbose)
-		: transform(size_t(1) << ln, ln, b, EKind::NTTpck), _prm_count(prm_count), _pck_factor(pck_factor), _reg_count(Reg0 + num_regs), _base(b)
+		: transform(size_t(1) << ln, ln, b, EKind::NTTpck), _prm_count(prm_count), _pck_factor(pck_factor), _reg_count(Reg0 + num_regs),
+		_base(b), _buf(new ZP[prm_count << LN])
 	{
 		const size_t n = size_t(1) << LN;
 		const size_t reg_count = _reg_count;
@@ -353,8 +354,6 @@ public:
 		_p_engine->alloc_memory(reg_count);
 		_p_engine->create_kernels();
 
-		_buf = new ZP[prm_count * n];
-
 		for (size_t k = 0; k < prm_count; ++k)
 		{
 			Mod::set_roots(&_buf[0 * (n / 2)], &_buf[1 * (n / 2)], LN, k);
@@ -364,16 +363,16 @@ public:
 
 	virtual ~transformGPU()
 	{
-		delete[] _buf;
-
 		_p_engine->release_kernels();
 		_p_engine->release_memory();
 		_p_engine->clearProgram();
 		delete _p_engine;
+
+		delete[] _buf;
 	}
 
-	size_t getMemSize() const override { return 0; }	// _mem_size; }
-	size_t getCacheSize() const override { return 0; }	//_cache_size; }
+	size_t getMemSize() const override { return _p_engine->get_data_size(); }
+	size_t getCacheSize() const override { return _p_engine->get_cache_size(); }
 
 private:
 	finline void NTT_forward8(const size_t reg_x)

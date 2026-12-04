@@ -100,9 +100,10 @@ private:
 		_transform = transform::create_gpu(b, n, _isBoinc, device, num_regs, _boinc_platform_id, _boinc_device_id, verbose);
 		if (verbose)
 		{
-			const size_t cache_size = _transform->getCacheSize(), mem_size = _transform->getMemSize();
+			const size_t cache_size = _transform->getCacheSize();	//, mem_size = _transform->getMemSize();
 			std::ostringstream ss;
-			if (full) ss << ", data size: " << std::setprecision(3) << cache_size / (1024 * 1024.0) << "/" << mem_size / (1024 * 1024.0) << " MB";
+			// if (full) ss << ", data size: " << std::setprecision(3) << cache_size / (1024 * 1024.0) << "/" << mem_size / (1024 * 1024.0) << " MB";
+			if (full) ss << ", data size: " << std::setprecision(3) << cache_size / (1024 * 1024.0) << " MB";
 			ss << "." << std::endl;
 			pio::print(ss.str());
 		}
@@ -117,9 +118,10 @@ private:
 		_transform = transform::create_cpu(b, n, nthreads, impl, num_regs, checkError, ttype);
 		if (verbose)
 		{
-			const size_t cache_size = _transform->getCacheSize(), mem_size = _transform->getMemSize();
+			const size_t cache_size = _transform->getCacheSize();	//, mem_size = _transform->getMemSize();
 			std::ostringstream ss; ss << "Using " << ttype << " implementation, " << nthreads << " thread(s)";
-			if (full) ss << ", data size: " << std::setprecision(3) << cache_size / (1024 * 1024.0) << "/" << mem_size / (1024 * 1024.0) << " MB";
+			// if (full) ss << ", data size: " << std::setprecision(3) << cache_size / (1024 * 1024.0) << "/" << mem_size / (1024 * 1024.0) << " MB";
+			if (full) ss << ", data size: " << std::setprecision(3) << cache_size / (1024 * 1024.0) << " MB";
 			ss << "." << std::endl;
 			pio::print(ss.str());
 		}

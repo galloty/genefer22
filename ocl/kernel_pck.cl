@@ -188,8 +188,14 @@ typedef struct { int_64 r[PCK_FACTOR / 2]; } pck_type;
 INLINE void loadg(const sz_t n, ZP * const xl, __global const ZP * restrict const x, const sz_t s) { for (sz_t l = 0; l < n; ++l) xl[l] = x[l * s]; }
 INLINE void storeg(const sz_t n, __global ZP * restrict const x, const sz_t s, const ZP * const xl) { for (sz_t l = 0; l < n; ++l) x[l * s] = xl[l]; }
 
+INLINE void loadg4(const sz_t n, ZP4 * const xl, __global const ZP * restrict const x, const sz_t s) { for (sz_t l = 0; l < n; ++l) xl[l] = ((__global const ZP4 *)x)[l * s]; }
+INLINE void storeg4(const sz_t n, __global ZP * restrict const x, const sz_t s, const ZP4 * const xl) { for (sz_t l = 0; l < n; ++l) ((__global ZP4 *)x)[l * s] = xl[l]; }
+
 INLINE void loadl(const sz_t n, ZP * const xl, __local const ZP * restrict const X, const sz_t s) { for (sz_t l = 0; l < n; ++l) xl[l] = X[l * s]; }
 INLINE void storel(const sz_t n, __local ZP * restrict const X, const sz_t s, const ZP * const xl) { for (sz_t l = 0; l < n; ++l) X[l * s] = xl[l]; }
+
+INLINE void loadl4(const sz_t n, ZP4 * const xl, __local const ZP * restrict const X, const sz_t s) { for (sz_t l = 0; l < n; ++l) xl[l] = ((__local const ZP4 *)X)[l * s]; }
+INLINE void storel4(const sz_t n, __local ZP * restrict const X, const sz_t s, const ZP4 * const xl) { for (sz_t l = 0; l < n; ++l) ((__local ZP4 *)X)[l * s] = xl[l]; }
 
 INLINE ZP load1g(__global const ZP * restrict const x, const sz_t j) { return x[j]; }
 INLINE ZP2 load2g(__global const ZP * restrict const x, const sz_t j) { return ((__global const ZP2 *)x)[j]; }
@@ -321,74 +327,74 @@ INLINE void _forward8_0(const ZP2 pq, ZP x[8], const ZP w1, const ZP2 w2, const 
 	_forward8(pq, x, w1, w2, w4);
 }
 
-INLINE void _square2x4(const ZP2 pq, ZP x[8], const ZP2 w2, const ZP2 w2_q)
+INLINE void _square2x4(const ZP2 pq, ZP4 x[2], const ZP2 w2, const ZP2 w2_q)
 {
-	SQR2(x[0], x[1], w2.s0, w2_q.s0); SQR2N(x[2], x[3], w2.s0, w2_q.s0);
-	SQR2(x[4], x[5], w2.s1, w2_q.s1); SQR2N(x[6], x[7], w2.s1, w2_q.s1);
+	SQR2(x[0].s0, x[0].s1, w2.s0, w2_q.s0); SQR2N(x[0].s2, x[0].s3, w2.s0, w2_q.s0);
+	SQR2(x[1].s0, x[1].s1, w2.s1, w2_q.s1); SQR2N(x[1].s2, x[1].s3, w2.s1, w2_q.s1);
 }
 
-INLINE void _square4x2(const ZP2 pq, ZP x[8], const ZP2 w2, const ZP2 w2_i)
+INLINE void _square4x2(const ZP2 pq, ZP4 x[2], const ZP2 w2, const ZP2 w2_i)
 {
 	const ZP2 w2_q = w2 * pq.s1;
-	FWD2_CONST(x[0], x[2], w2.s0, w2_q.s0); FWD2_CONST(x[1], x[3], w2.s0, w2_q.s0);
-	FWD2_CONST(x[4], x[6], w2.s1, w2_q.s1); FWD2_CONST(x[5], x[7], w2.s1, w2_q.s1);
+	FWD2_CONST(x[0].s0, x[0].s2, w2.s0, w2_q.s0); FWD2_CONST(x[0].s1, x[0].s3, w2.s0, w2_q.s0);
+	FWD2_CONST(x[1].s0, x[1].s2, w2.s1, w2_q.s1); FWD2_CONST(x[1].s1, x[1].s3, w2.s1, w2_q.s1);
 	_square2x4(pq, x, w2, w2_q);
 	const ZP2 w2_i_q = w2_i * pq.s1;
-	BCK2_CONST(x[0], x[2], w2_i.s0, w2_i_q.s0); BCK2_CONST(x[1], x[3], w2_i.s0, w2_i_q.s0);
-	BCK2_CONST(x[4], x[6], w2_i.s1, w2_i_q.s1); BCK2_CONST(x[5], x[7], w2_i.s1, w2_i_q.s1);
+	BCK2_CONST(x[0].s0, x[0].s2, w2_i.s0, w2_i_q.s0); BCK2_CONST(x[0].s1, x[0].s3, w2_i.s0, w2_i_q.s0);
+	BCK2_CONST(x[1].s0, x[1].s2, w2_i.s1, w2_i_q.s1); BCK2_CONST(x[1].s1, x[1].s3, w2_i.s1, w2_i_q.s1);
 }
 
-INLINE void _square8(const ZP2 pq, ZP x[8], const ZP w1, const ZP w1_i, const ZP2 w2, const ZP2 w2_i)
+INLINE void _square8(const ZP2 pq, ZP4 x[2], const ZP w1, const ZP w1_i, const ZP2 w2, const ZP2 w2_i)
 {
 	const ZP w1_q = w1 * pq.s1;
-	FWD2_CONST(x[0], x[4], w1, w1_q); FWD2_CONST(x[1], x[5], w1, w1_q);
-	FWD2_CONST(x[2], x[6], w1, w1_q); FWD2_CONST(x[3], x[7], w1, w1_q);
+	FWD2_CONST(x[0].s0, x[1].s0, w1, w1_q); FWD2_CONST(x[0].s1, x[1].s1, w1, w1_q);
+	FWD2_CONST(x[0].s2, x[1].s2, w1, w1_q); FWD2_CONST(x[0].s3, x[1].s3, w1, w1_q);
 	_square4x2(pq, x, w2, w2_i);
 	const ZP w1_i_q = w1_i * pq.s1;
-	BCK2_CONST(x[0], x[4], w1_i, w1_i_q); BCK2_CONST(x[1], x[5], w1_i, w1_i_q);
-	BCK2_CONST(x[2], x[6], w1_i, w1_i_q); BCK2_CONST(x[3], x[7], w1_i, w1_i_q);
+	BCK2_CONST(x[0].s0, x[1].s0, w1_i, w1_i_q); BCK2_CONST(x[0].s1, x[1].s1, w1_i, w1_i_q);
+	BCK2_CONST(x[0].s2, x[1].s2, w1_i, w1_i_q); BCK2_CONST(x[0].s3, x[1].s3, w1_i, w1_i_q);
 }
 
-INLINE void _mul2x4(const ZP2 pq, ZP x[8], const ZP xp[8], const ZP2 w2, const ZP2 w2_q)
+INLINE void _mul2x4(const ZP2 pq, ZP4 x[2], const ZP4 xp[2], const ZP2 w2, const ZP2 w2_q)
 {
-	MUL2(x[0], x[1], xp[0], xp[1], w2.s0, w2_q.s0); MUL2N(x[2], x[3], xp[2], xp[3], w2.s0, w2_q.s0);
-	MUL2(x[4], x[5], xp[4], xp[5], w2.s1, w2_q.s1); MUL2N(x[6], x[7], xp[6], xp[7], w2.s1, w2_q.s1);
+	MUL2(x[0].s0, x[0].s1, xp[0].s0, xp[0].s1, w2.s0, w2_q.s0); MUL2N(x[0].s2, x[0].s3, xp[0].s2, xp[0].s3, w2.s0, w2_q.s0);
+	MUL2(x[1].s0, x[1].s1, xp[1].s0, xp[1].s1, w2.s1, w2_q.s1); MUL2N(x[1].s2, x[1].s3, xp[1].s2, xp[1].s3, w2.s1, w2_q.s1);
 }
 
-INLINE void _mul4x2(const ZP2 pq, ZP x[8], const ZP xp[8], const ZP2 w2, const ZP2 w2_i)
+INLINE void _mul4x2(const ZP2 pq, ZP4 x[2], const ZP4 xp[2], const ZP2 w2, const ZP2 w2_i)
 {
 	const ZP2 w2_q = w2 * pq.s1;
-	FWD2_CONST(x[0], x[2], w2.s0, w2_q.s0); FWD2_CONST(x[1], x[3], w2.s0, w2_q.s0);
-	FWD2_CONST(x[4], x[6], w2.s1, w2_q.s1); FWD2_CONST(x[5], x[7], w2.s1, w2_q.s1);
+	FWD2_CONST(x[0].s0, x[0].s2, w2.s0, w2_q.s0); FWD2_CONST(x[0].s1, x[0].s3, w2.s0, w2_q.s0);
+	FWD2_CONST(x[1].s0, x[1].s2, w2.s1, w2_q.s1); FWD2_CONST(x[1].s1, x[1].s3, w2.s1, w2_q.s1);
 	_mul2x4(pq, x, xp, w2, w2_q);
 	const ZP2 w2_i_q = w2_i * pq.s1;
-	BCK2_CONST(x[0], x[2], w2_i.s0, w2_i_q.s0); BCK2_CONST(x[1], x[3], w2_i.s0, w2_i_q.s0);
-	BCK2_CONST(x[4], x[6], w2_i.s1, w2_i_q.s1); BCK2_CONST(x[5], x[7], w2_i.s1, w2_i_q.s1);
+	BCK2_CONST(x[0].s0, x[0].s2, w2_i.s0, w2_i_q.s0); BCK2_CONST(x[0].s1, x[0].s3, w2_i.s0, w2_i_q.s0);
+	BCK2_CONST(x[1].s0, x[1].s2, w2_i.s1, w2_i_q.s1); BCK2_CONST(x[1].s1, x[1].s3, w2_i.s1, w2_i_q.s1);
 }
 
-INLINE void _mul8(const ZP2 pq, ZP x[8], const ZP xp[8], const ZP w1, const ZP w1_i, const ZP2 w2, const ZP2 w2_i)
+INLINE void _mul8(const ZP2 pq, ZP4 x[2], const ZP4 xp[2], const ZP w1, const ZP w1_i, const ZP2 w2, const ZP2 w2_i)
 {
 	const ZP w1_q = w1 * pq.s1;
-	FWD2_CONST(x[0], x[4], w1, w1_q); FWD2_CONST(x[1], x[5], w1, w1_q);
-	FWD2_CONST(x[2], x[6], w1, w1_q); FWD2_CONST(x[3], x[7], w1, w1_q);
+	FWD2_CONST(x[0].s0, x[1].s0, w1, w1_q); FWD2_CONST(x[0].s1, x[1].s1, w1, w1_q);
+	FWD2_CONST(x[0].s2, x[1].s2, w1, w1_q); FWD2_CONST(x[0].s3, x[1].s3, w1, w1_q);
 	_mul4x2(pq, x, xp, w2, w2_i);
 	const ZP w1_i_q = w1_i * pq.s1;
-	BCK2_CONST(x[0], x[4], w1_i, w1_i_q); BCK2_CONST(x[1], x[5], w1_i, w1_i_q);
-	BCK2_CONST(x[2], x[6], w1_i, w1_i_q); BCK2_CONST(x[3], x[7], w1_i, w1_i_q);
+	BCK2_CONST(x[0].s0, x[1].s0, w1_i, w1_i_q); BCK2_CONST(x[0].s1, x[1].s1, w1_i, w1_i_q);
+	BCK2_CONST(x[0].s2, x[1].s2, w1_i, w1_i_q); BCK2_CONST(x[0].s3, x[1].s3, w1_i, w1_i_q);
 }
 
-INLINE void _fwd4x2(const ZP2 pq, ZP x[8], const ZP2 w2)
+INLINE void _fwd4x2(const ZP2 pq, ZP4 x[2], const ZP2 w2)
 {
 	const ZP2 w2_q = w2 * pq.s1;
-	FWD2_CONST(x[0], x[2], w2.s0, w2_q.s0); FWD2_CONST(x[1], x[3], w2.s0, w2_q.s0);
-	FWD2_CONST(x[4], x[6], w2.s1, w2_q.s1); FWD2_CONST(x[5], x[7], w2.s1, w2_q.s1);
+	FWD2_CONST(x[0].s0, x[0].s2, w2.s0, w2_q.s0); FWD2_CONST(x[0].s1, x[0].s3, w2.s0, w2_q.s0);
+	FWD2_CONST(x[1].s0, x[1].s2, w2.s1, w2_q.s1); FWD2_CONST(x[1].s1, x[1].s3, w2.s1, w2_q.s1);
 }
 
-INLINE void _fwd8(const ZP2 pq, ZP x[8], const ZP w1, const ZP2 w2)
+INLINE void _fwd8(const ZP2 pq, ZP4 x[2], const ZP w1, const ZP2 w2)
 {
 	const ZP w1_q = w1 * pq.s1;
-	FWD2_CONST(x[0], x[4], w1, w1_q); FWD2_CONST(x[1], x[5], w1, w1_q);
-	FWD2_CONST(x[2], x[6], w1, w1_q); FWD2_CONST(x[3], x[7], w1, w1_q);
+	FWD2_CONST(x[0].s0, x[1].s0, w1, w1_q); FWD2_CONST(x[0].s1, x[1].s1, w1, w1_q);
+	FWD2_CONST(x[0].s2, x[1].s2, w1, w1_q); FWD2_CONST(x[0].s3, x[1].s3, w1, w1_q);
 	_fwd4x2(pq, x, w2);
 }
 
@@ -398,11 +404,15 @@ INLINE void _fwd8(const ZP2 pq, ZP x[8], const ZP w1, const ZP2 w2)
 #define LOADPG(m)	ZP xpl[8]; loadg(8, xpl, xp, m);
 #define STOREG(m)	storeg(8, x, m, xl);
 
-#define LOADL(m) \
-	barrier(CLK_LOCAL_MEM_FENCE); \
-	ZP xl[8]; loadl(8, xl, X, m);
+#define LOAD4G(m)	ZP4 xl[2]; loadg4(2, xl, x, m);
+#define LOAD4PG(m)	ZP4 xpl[2]; loadg4(2, xpl, xp, m);
+#define STORE4G(m)	storeg4(2, x, m, xl);
 
+#define LOADL(m)	barrier(CLK_LOCAL_MEM_FENCE); ZP xl[8]; loadl(8, xl, X, m);
 #define STOREL(m)	storel(8, X, m, xl);
+
+#define LOAD4L(m)	barrier(CLK_LOCAL_MEM_FENCE); ZP4 xl[2]; loadl4(2, xl, X, m);
+#define STORE4L(m)	storel4(2, X, m, xl);
 
 #define DECLARE_W124() \
 	const ZP w1 = load1g(w, sj); const ZP2 w2 = load2g(w, sj); const ZP4 w4 = load4g(w, sj);
@@ -522,156 +532,163 @@ INLINE void square2x4g(const ZP2 pq, __global ZP * restrict const x,
 	__global const ZP * restrict const w, const sz_t sj)
 {
 	DECLARE_W2();
-	LOADG(1);
+	LOAD4G(1);
 	_square2x4(pq, xl, w2, w2 * pq.s1);
-	STOREG(1);
+	STORE4G(1);
 }
 
 INLINE void square2x4l(const ZP2 pq, __local ZP * restrict const X,
 	__global const ZP * restrict const w, const sz_t sj)
 {
 	DECLARE_W2();
-	LOADL(1);
+	LOAD4L(1);
 	_square2x4(pq, xl, w2, w2 * pq.s1);
-	STOREL(1);
+	STORE4L(1);
 }
 
 INLINE void square4x2g(const ZP2 pq, __global ZP * restrict const x,
 	__global const ZP * restrict const w, const sz_t sj)
 {
 	DECLARE_W2I2();
-	LOADG(1);
+	LOAD4G(1);
 	_square4x2(pq, xl, w2, w2_i);
-	STOREG(1);
+	STORE4G(1);
 }
 
 INLINE void square4x2l(const ZP2 pq, __local ZP * restrict const X,
 	__global const ZP * restrict const w, const sz_t sj)
 {
 	DECLARE_W2I2();
-	LOADL(1);
+	LOAD4L(1);
 	_square4x2(pq, xl, w2, w2_i);
-	STOREL(1);
+	STORE4L(1);
 }
 
 INLINE void square8g(const ZP2 pq, __global ZP * restrict const x,
 	__global const ZP * restrict const w, const sz_t sj)
 {
 	DECLARE_W12I12();
-	LOADG(1);
+	LOAD4G(1);
 	_square8(pq, xl, w1, w1_i, w2, w2_i);
-	STOREG(1);
+	STORE4G(1);
 }
 
 INLINE void square8l(const ZP2 pq, __local ZP * restrict const X,
 	__global const ZP * restrict const w, const sz_t sj)
 {
 	DECLARE_W12I12();
-	LOADL(1);
+	LOAD4L(1);
 	_square8(pq, xl, w1, w1_i, w2, w2_i);
-	STOREL(1);
+	STORE4L(1);
 }
 
 INLINE void mul2x4g(const ZP2 pq, __global ZP * restrict const x, __global const ZP * restrict const xp,
 	__global const ZP * restrict const w, const sz_t sj)
 {
 	DECLARE_W2();
-	LOADG(1);
-	LOADPG(1);
+	LOAD4G(1);
+	LOAD4PG(1);
 	_mul2x4(pq, xl, xpl, w2, w2 * pq.s1);
-	STOREG(1);
+	STORE4G(1);
 }
 
 INLINE void mul2x4l(const ZP2 pq, __local ZP * restrict const X, __global const ZP * restrict const xp,
 	__global const ZP * restrict const w, const sz_t sj)
 {
 	DECLARE_W2();
-	LOADL(1);
-	LOADPG(1);
+	LOAD4L(1);
+	LOAD4PG(1);
 	_mul2x4(pq, xl, xpl, w2, w2 * pq.s1);
-	STOREL(1);
+	STORE4L(1);
 }
 
 INLINE void mul4x2g(const ZP2 pq, __global ZP * restrict const x, __global const ZP * restrict const xp,
 	__global const ZP * restrict const w, const sz_t sj)
 {
 	DECLARE_W2I2();
-	LOADG(1);
-	LOADPG(1);
+	LOAD4G(1);
+	LOAD4PG(1);
 	_mul4x2(pq, xl, xpl, w2, w2_i);
-	STOREG(1);
+	STORE4G(1);
 }
 
 INLINE void mul4x2l(const ZP2 pq, __local ZP * restrict const X, __global const ZP * restrict const xp,
 	__global const ZP * restrict const w, const sz_t sj)
 {
 	DECLARE_W2I2();
-	LOADL(1);
-	LOADPG(1);
+	LOAD4L(1);
+	LOAD4PG(1);
 	_mul4x2(pq, xl, xpl, w2, w2_i);
-	STOREL(1);
+	STORE4L(1);
 }
 
 INLINE void mul8g(const ZP2 pq, __global ZP * restrict const x, __global const ZP * restrict const xp,
 	__global const ZP * restrict const w, const sz_t sj)
 {
 	DECLARE_W12I12();
-	LOADG(1);
-	LOADPG(1);
+	LOAD4G(1);
+	LOAD4PG(1);
 	_mul8(pq, xl, xpl, w1, w1_i, w2, w2_i);
-	STOREG(1);
+	STORE4G(1);
 }
 
 INLINE void mul8l(const ZP2 pq, __local ZP * restrict const X, __global const ZP * restrict const xp,
 	__global const ZP * restrict const w, const sz_t sj)
 {
 	DECLARE_W12I12();
-	LOADL(1);
-	LOADPG(1);
+	LOAD4L(1);
+	LOAD4PG(1);
 	_mul8(pq, xl, xpl, w1, w1_i, w2, w2_i);
-	STOREL(1);
+	STORE4L(1);
 }
 
 INLINE void fwd4x2g(const ZP2 pq, __global ZP * restrict const x,
 	__global const ZP * restrict const w, const sz_t sj)
 {
 	DECLARE_W2();
-	LOADG(1);
+	LOAD4G(1);
 	_fwd4x2(pq, xl, w2);
-	STOREG(1);
+	STORE4G(1);
 }
 
 INLINE void fwd4x2o(const ZP2 pq, __global ZP * restrict const x, __local ZP * restrict const X,
 	__global const ZP * restrict const w, const sz_t sj)
 {
 	DECLARE_W2();
-	LOADL(1);
+	LOAD4L(1);
 	_fwd4x2(pq, xl, w2);
-	STOREG(1);
+	STORE4G(1);
 }
 
 INLINE void fwd8g(const ZP2 pq, __global ZP * restrict const x,
 	__global const ZP * restrict const w, const sz_t sj)
 {
 	DECLARE_W12();
-	LOADG(1);
+	LOAD4G(1);
 	_fwd8(pq, xl, w1, w2);
-	STOREG(1);
+	STORE4G(1);
 }
 
 INLINE void fwd8o(const ZP2 pq, __global ZP * restrict const x, __local ZP * restrict const X,
 	__global const ZP * restrict const w, const sz_t sj)
 {
 	DECLARE_W12();
-	LOADL(1);
+	LOAD4L(1);
 	_fwd8(pq, xl, w1, w2);
-	STOREG(1);
+	STORE4G(1);
 }
 
 // --- transform/macro ---
 
 #define DECLARE_VAR_REG(REG_X) \
 	const sz_t gid = (sz_t)get_global_id(0), lid = gid / (N_SZ / 8), id = gid % (N_SZ / 8); \
+	const ZP2 pq = g_pq[lid]; \
+	__global ZP * restrict const reg = &regm[lid * Z_OFFSET]; \
+	__global ZP * restrict const x = &reg[REG_X * N_SZ]; \
+	__global const ZP * restrict const w = &reg[0 * N_SZ];	// Reg_w = 0
+
+#define DECLARE_VAR_REGv4(REG_X) \
+	const sz_t gid = (sz_t)get_global_id(0), lid = gid / (N_SZ / 8 / 4), id = gid % (N_SZ / 8 / 4); \
 	const ZP2 pq = g_pq[lid]; \
 	__global ZP * restrict const reg = &regm[lid * Z_OFFSET]; \
 	__global ZP * restrict const x = &reg[REG_X * N_SZ]; \
@@ -1266,7 +1283,8 @@ INLINE void _udiv64(uint_64 * const q, uint_64 * const r, const uint_64 u1, cons
 INLINE uint_32 _udivrem64_32(uint_64 * const x, const uint_32 ds, const uint_32 dinv, const int shift)
 {
 	// TODO barrett is faster
-	const uint_32 nh = (uint_32)((*x) >> 32), nl = (uint_32)(*x), r = nh >> (32 - shift);
+	const uint_32 nh = (uint_32)((*x) >> 32), nl = (uint_32)(*x);
+	uint_32 r = nh >> (32 - shift);
 	const uint_32 nshift = (nh << shift) | (nl >> (32 - shift));
 	uint_32 qh; _udiv32(&qh, &r, r, nshift, ds, dinv);
 	uint_32 ql; _udiv32(&ql, &r, r, nl << shift, ds, dinv);

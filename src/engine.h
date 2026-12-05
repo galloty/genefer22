@@ -322,8 +322,8 @@ public:
 		else if (LN == 5) execute_kernel(_square4x2);
 		else if (LN == 6) execute_kernel(_square8);
 		else if (LN == 7) execute_kernel(_square16, 16 / 8 * BLK16);
-		else if (LN == 8) execute_kernel(_square32, 32 / 8 * BLK32);
-		else if (LN == 9) execute_kernel(_square64, 64 / 8 * BLK64);
+		else if (LN == 8) execute_kernel_v4(_square32, 32 / 8 * BLK32 / 4);	// TODO move / 4 to execute_kernel_v4
+		else if (LN == 9) execute_kernel_v4(_square64, 64 / 8 * BLK64 / 4);
 		else if ((LN == 10) || (LN == 13)) execute_kernel(_square128, 128 / 8 * BLK128);
 		else if ((LN == 11) || (LN == 14) || (LN == 17)) execute_kernel(_square256, 256 / 8 * BLK256);
 		else if ((LN == 12) || (LN == 15) || (LN == 18) || (LN == 21)) execute_kernel(_square512, 512 / 8 * BLK512);
@@ -337,8 +337,8 @@ public:
 		else if (LN == 5) execute_kernel(_mul4x2);
 		else if (LN == 6) execute_kernel(_mul8);
 		else if (LN == 7) execute_kernel(_mul16, 16 / 8 * BLK16);
-		else if (LN == 8) execute_kernel(_mul32, 32 / 8 * BLK32);
-		else if (LN == 9) execute_kernel(_mul64, 64 / 8 * BLK64);
+		else if (LN == 8) execute_kernel_v4(_mul32, 32 / 8 * BLK32 / 4);
+		else if (LN == 9) execute_kernel_v4(_mul64, 64 / 8 * BLK64 / 4);
 		else if ((LN == 10) || (LN == 13)) execute_kernel(_mul128, 128 / 8 * BLK128);
 		else if ((LN == 11) || (LN == 14) || (LN == 17)) execute_kernel(_mul256, 256 / 8 * BLK256);
 		else if ((LN == 12) || (LN == 15) || (LN == 18) || (LN == 21)) execute_kernel(_mul512, 512 / 8 * BLK512);
@@ -352,8 +352,8 @@ public:
 		else if (LN == 5) execute_kernel(_fwd4x2);
 		else if (LN == 6) execute_kernel(_fwd8);
 		else if (LN == 7) execute_kernel(_fwd16);
-		else if (LN == 8) execute_kernel(_fwd32, 32 / 8 * BLK32);
-		else if (LN == 9) execute_kernel(_fwd64, 64 / 8 * BLK64);
+		else if (LN == 8) execute_kernel_v4(_fwd32, 32 / 8 * BLK32 / 4);
+		else if (LN == 9) execute_kernel_v4(_fwd64, 64 / 8 * BLK64 / 4);
 		else if ((LN == 10) || (LN == 13)) execute_kernel(_fwd128, 128 / 8 * BLK128);
 		else if ((LN == 11) || (LN == 14) || (LN == 17)) execute_kernel(_fwd256, 256 / 8 * BLK256);
 		else if ((LN == 12) || (LN == 15) || (LN == 18) || (LN == 21)) execute_kernel(_fwd512, 512 / 8 * BLK512);

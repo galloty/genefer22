@@ -271,11 +271,23 @@ private:
 		_executeKernel(kernel, _prm_count << (LN - 3), wg_size);
 	}
 
+	void execute_kernel_v4(cl_kernel & kernel, const size_t wg_size = 0)
+	{
+		if (LN >= 5) _executeKernel(kernel, _prm_count << (LN - 5), wg_size);
+	}
+
 	void execute_kernel_reg(cl_kernel & kernel, const size_t reg_x, const size_t wg_size = 0)
 	{
 		const uint_32 rx = uint_32(reg_x);
 		_setKernelArg(kernel, 1, sizeof(uint_32), &rx);
 		execute_kernel(kernel, wg_size);
+	}
+
+	void execute_kernel_reg_v4(cl_kernel & kernel, const size_t reg_x, const size_t wg_size = 0)
+	{
+		const uint_32 rx = uint_32(reg_x);
+		_setKernelArg(kernel, 1, sizeof(uint_32), &rx);
+		execute_kernel_v4(kernel, wg_size);
 	}
 
 public:
@@ -286,7 +298,7 @@ public:
 		_setKernelArg(_forward8, 1, sizeof(uint_32), &rx);
 		_setKernelArg(_forward8, 2, sizeof(int_32), &lm32);
 		_setKernelArg(_forward8, 3, sizeof(uint_32), &s32);
-		execute_kernel(_forward8);
+		execute_kernel_v4(_forward8);
 	}
 
 	void backward8(const int lm, const size_t s)
@@ -294,11 +306,11 @@ public:
 		const int_32 lm32 = int_32(lm); const uint_32 s32 = uint_32(s);
 		_setKernelArg(_backward8, 1, sizeof(int_32), &lm32);
 		_setKernelArg(_backward8, 2, sizeof(uint_32), &s32);
-		execute_kernel(_backward8);
+		execute_kernel_v4(_backward8);
 	}
 
-	void forward8_0(const size_t reg_x) { execute_kernel_reg(_forward8_0, reg_x); }
-	void backward8_0() { execute_kernel(_backward8_0); }
+	void forward8_0(const size_t reg_x) { execute_kernel_reg_v4(_forward8_0, reg_x); }
+	void backward8_0() { execute_kernel_v4(_backward8_0); }
 	void forward64_0(const size_t reg_x) { execute_kernel_reg(_forward64_0, reg_x, 64 / 8 * CHUNK64); }
 	void backward64_0() { execute_kernel(_backward64_0, 64 / 8 * CHUNK64); }
 	void forward512_0(const size_t reg_x) { execute_kernel_reg(_forward512_0, reg_x, 512 / 8 * CHUNK512); }

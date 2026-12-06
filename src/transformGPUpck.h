@@ -332,7 +332,6 @@ public:
 		src << "#define CARRY_LENGTH\t" << CARRY_LENGTH << "u"  << std::endl;
 		src << "#define CARRY_WG_SZ\t" << _p_engine->get_carry_workgroup_size() << "u" << std::endl;
 
-		src << "#define Z_OFFSET\t" << reg_count * n << "u" << std::endl;
 		src << "#define REG0\t" << Reg0 << std::endl;
 		src << "#define REG_XP\t" << Reg_mul << std::endl;
 
@@ -357,7 +356,7 @@ public:
 		for (size_t k = 0; k < prm_count; ++k)
 		{
 			Mod::set_roots(&_buf[0 * (n / 2)], &_buf[1 * (n / 2)], LN, k);
-			_p_engine->write_memory(k * reg_count + Reg_w, _buf);
+			_p_engine->write_memory(Reg_w * prm_count + k, _buf);
 		}
 	}
 
@@ -398,10 +397,10 @@ protected:
 	{
 		const size_t n = size_t(1) << LN;
 		const int_32 base = int_32(_base);
-		const size_t pck_factor = _pck_factor, reg_count = _reg_count;
+		const size_t prm_count = _prm_count, pck_factor = _pck_factor;
 		ZP * const buf = _buf;
 
-		for (size_t l = 0; l < pck_factor; ++l) _p_engine->read_memory(l * reg_count + Reg0, &buf[l * n]);
+		for (size_t l = 0; l < pck_factor; ++l) _p_engine->read_memory(Reg0 * prm_count + l, &buf[l * n]);
 
 		if (pck_factor == 1)
 		{
@@ -434,7 +433,7 @@ protected:
 	{
 		const size_t n = size_t(1) << LN;
 		const uint_32 base = _base;
-		const size_t prm_count = _prm_count, pck_factor = _pck_factor, reg_count = _reg_count;
+		const size_t prm_count = _prm_count, pck_factor = _pck_factor;
 		ZP * const buf = _buf;
 
 		if (prm_count == 2)
@@ -453,33 +452,30 @@ protected:
 		// else if (prm_count == 8) { ENCODE_BUF(8); }
 		else {}	// TODO
 
-		for (size_t k = 0; k < prm_count; ++k) _p_engine->write_memory(k * reg_count + Reg0, &buf[k * n]);
+		for (size_t k = 0; k < prm_count; ++k) _p_engine->write_memory(Reg0 * prm_count + k, &buf[k * n]);
 	}
 
 public:
 	bool readContext(file & cfile, const size_t nregs) override
 	{
 		const size_t n = size_t(1) << LN;
-		const size_t reg_count = _reg_count;
+		const size_t prm_count = _prm_count, reg_count = _reg_count;
 		const size_t num_regs = (nregs != 0) ? nregs : reg_count - Reg0;
 		ZP * const buf = _buf;
 
 		int kind = 0; if (!cfile.read(reinterpret_cast<char *>(&kind), sizeof(kind))) return false;
 		if (kind != static_cast<int>(getKind())) return false;
-		uint32_t prm_count = 0; if (!cfile.read(reinterpret_cast<char *>(&prm_count), sizeof(prm_count))) return false;
-		if (prm_count != _prm_count) return false;
+		uint32_t prm_cnt = 0; if (!cfile.read(reinterpret_cast<char *>(&prm_cnt), sizeof(prm_cnt))) return false;
+		if (prm_cnt != prm_count) return false;
 		uint32_t pck_factor = 0; if (!cfile.read(reinterpret_cast<char *>(&pck_factor), sizeof(pck_factor))) return false;
 		if (pck_factor != _pck_factor) return false;
 		uint32_t n32; if (!cfile.read(reinterpret_cast<char *>(&n32), sizeof(n32))) return false;
 		if (n32 != n) return false;
 		
-		for (size_t k = 0; k < _prm_count; ++k)
+		for (size_t i = 0; i < num_regs; ++i)
 		{
-			for (size_t i = 0; i < num_regs; ++i)
-			{
-				if (!cfile.read(reinterpret_cast<char *>(buf), n * sizeof(ZP))) return false;
-				_p_engine->write_memory(k * reg_count + Reg0 + i, buf);
-			}
+			if (!cfile.read(reinterpret_cast<char *>(buf), prm_count * n * sizeof(ZP))) return false;
+			_p_engine->write_memory((Reg0 + i) * prm_count, buf, prm_count);
 		}
 		return true;
 	}
@@ -487,26 +483,23 @@ public:
 	void saveContext(file & cfile, const size_t nregs) const override
 	{
 		const size_t n = size_t(1) << LN;
-		const size_t reg_count = _reg_count;
+		const size_t prm_count = _prm_count, reg_count = _reg_count;
 		const size_t num_regs = (nregs != 0) ? nregs : reg_count - Reg0;
 		ZP * const buf = _buf;
 
 		const int kind = static_cast<int>(getKind());
 		if (!cfile.write(reinterpret_cast<const char *>(&kind), sizeof(kind))) return;
-		const uint32_t prm_count = uint32_t(_prm_count);
-		if (!cfile.write(reinterpret_cast<const char *>(&prm_count), sizeof(prm_count))) return;
+		const uint32_t prm_cnt = uint32_t(prm_count);
+		if (!cfile.write(reinterpret_cast<const char *>(&prm_cnt), sizeof(prm_cnt))) return;
 		const uint32_t pck_factor = uint32_t(_pck_factor);
 		if (!cfile.write(reinterpret_cast<const char *>(&pck_factor), sizeof(pck_factor))) return;
 		const uint32_t n32 = uint32_t(n);
 		if (!cfile.write(reinterpret_cast<const char *>(&n32), sizeof(n32))) return;
 
-		for (size_t k = 0; k < _prm_count; ++k)
+		for (size_t i = 0; i < num_regs; ++i)
 		{
-			for (size_t i = 0; i < num_regs; ++i)
-			{
-				_p_engine->read_memory(k * reg_count + Reg0 + i, buf);
-				if (!cfile.write(reinterpret_cast<const char *>(buf), n * sizeof(ZP))) return;
-			}
+			_p_engine->read_memory((Reg0 + i) * prm_count, buf, prm_count);
+			if (!cfile.write(reinterpret_cast<const char *>(buf), prm_count * n * sizeof(ZP))) return;
 		}
 	}
 

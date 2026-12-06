@@ -380,6 +380,6 @@ public:
 		const uint_32 ry = uint_32(reg_y), rx = uint_32(reg_x);
 		_setKernelArg(_copy, 1, sizeof(uint_32), &ry);
 		_setKernelArg(_copy, 2, sizeof(uint_32), &rx);
-		_executeKernel(_copy, 1u << (LN - 2));
+		_executeKernel(_copy, 1u << (LN - 2)); // TODO prm_count << (LN - 2)
 	}
 };

@@ -75,7 +75,6 @@ Please give feedback to the authors if improvement is realized. It is distribute
 #define P4567_HI		5693904534452617219ul
 #define CARRY_LENGTH	4u
 #define CARRY_WG_SZ		256u
-#define Z_OFFSET		10240u
 #define REG0			2
 #define REG_XP			1
 #define BLK16			8
@@ -277,16 +276,16 @@ INLINE ZP load1g(__global const ZP * restrict const x, const sz_t j) { return x[
 INLINE ZP2 load2g(__global const ZP * restrict const x, const sz_t j) { return ((__global const ZP2 *)x)[j]; }
 INLINE ZP4 load4g(__global const ZP * restrict const x, const sz_t j) { return ((__global const ZP4 *)x)[j]; }
 
-INLINE RNS_K loadRNS_K(__global const ZP * restrict const x) { RNS_K r; for (sz_t k = 0; k < PRM_COUNT; ++k) r.r[k] = x[k * Z_OFFSET]; return r; }
-INLINE void storeRNS_K(__global ZP * restrict const x, const RNS_K r) { for (sz_t k = 0; k < PRM_COUNT; ++k) x[k * Z_OFFSET] = r.r[k]; }
+INLINE RNS_K loadRNS_K(__global const ZP * restrict const x) { RNS_K r; for (sz_t k = 0; k < PRM_COUNT; ++k) r.r[k] = x[k * N_SZ]; return r; }
+INLINE void storeRNS_K(__global ZP * restrict const x, const RNS_K r) { for (sz_t k = 0; k < PRM_COUNT; ++k) x[k * N_SZ] = r.r[k]; }
 
 #if (PCK_FACTOR == 1)
 
-INLINE void storeRNS_K_pck(__global ZP * restrict const x, const pck_type r) { x[0 * Z_OFFSET] = r.r; }
+INLINE void storeRNS_K_pck(__global ZP * restrict const x, const pck_type r) { x[0 * N_SZ] = r.r; }
 
 INLINE void loadRNS_K_pck4(pck_type y[4], __global const ZP * restrict const x)
 {
-	const ZP4 x4 = load4g(x, 0 * Z_OFFSET / 4);
+	const ZP4 x4 = load4g(x, 0 * N_SZ / 4);
 	y[0].r = x4.s0; y[1].r = x4.s1; y[2].r = x4.s2; y[3].r = x4.s3;
 }
 
@@ -296,14 +295,14 @@ INLINE void storeRNS_K_pck(__global ZP * restrict const x, const pck_type r)
 {
 	for (sz_t l = 0; l < PCK_FACTOR / 2; ++l)
 	{
-		x[(2 * l + 0) * Z_OFFSET] = (ZP)(r.r[l]);
-		x[(2 * l + 1) * Z_OFFSET] = (ZP)(r.r[l] >> 32);
+		x[(2 * l + 0) * N_SZ] = (ZP)(r.r[l]);
+		x[(2 * l + 1) * N_SZ] = (ZP)(r.r[l] >> 32);
 	}
 }
 
 INLINE void loadRNS_K_pck4(pck_type y[4], __global const ZP * restrict const x)
 {
-	ZP4 x4[PCK_FACTOR]; for (sz_t l = 0; l < PCK_FACTOR; ++l) x4[l] = load4g(x, l * Z_OFFSET / 4);
+	ZP4 x4[PCK_FACTOR]; for (sz_t l = 0; l < PCK_FACTOR; ++l) x4[l] = load4g(x, l * N_SZ / 4);
 	for (sz_t l = 0; l < PCK_FACTOR / 2; ++l)
 	{
 		y[0].r[l] = x4[2 * l + 0].s0 | ((int_64)(x4[2 * l + 1].s0) << 32);
@@ -1047,21 +1046,19 @@ INLINE void fwd8o4v4(const ZP2 pq, __global ZP4 * restrict const x, __local ZP4 
 #define DECLARE_VAR_REG(REG_X) \
 	const sz_t gid = (sz_t)get_global_id(0), lid = gid / (N_SZ / 8), id = gid % (N_SZ / 8); \
 	const ZP2 pq = g_pq[lid]; \
-	__global ZP * restrict const reg = &regm[lid * Z_OFFSET]; \
-	__global ZP * restrict const x = &reg[REG_X * N_SZ]; \
-	__global const ZP * restrict const w = &reg[0 * N_SZ];	// Reg_w = 0
+	__global ZP * restrict const x = &regm[REG_X * PRM_COUNT * N_SZ + lid * N_SZ]; \
+	__global const ZP * restrict const w = &regm[lid * N_SZ];	// Reg_w = 0
 
-#define DECLARE_VARP_REG(REG_XP)	__global const ZP * restrict const xp = &reg[REG_XP * N_SZ];
+#define DECLARE_VARP_REG(REG_XP)	__global const ZP * restrict const xp = &regm[REG_XP * PRM_COUNT * N_SZ + lid * N_SZ];
 
 #define DECLARE_VAR_REGv4(REG_X) \
 	const sz_t gid = (sz_t)get_global_id(0), lid = gid / (N_SZ / 8 / 4), id = gid % (N_SZ / 8 / 4), id4 = 4 * id; \
 	const ZP2 pq = g_pq[lid]; \
-	__global ZP * restrict const reg = &regm[lid * Z_OFFSET]; \
-	__global ZP * restrict const x = &reg[REG_X * N_SZ]; \
+	__global ZP * restrict const x = &regm[REG_X * PRM_COUNT * N_SZ + lid * N_SZ]; \
 	__global ZP4 * restrict const x4 = (__global ZP4 * restrict const)x; \
-	__global const ZP * restrict const w = &reg[0 * N_SZ];	// Reg_w = 0
+	__global const ZP * restrict const w = &regm[lid * N_SZ];	// Reg_w = 0
 
-#define DECLARE_VARP_REGv4(REG_XP)	__global const ZP4 * restrict const xp4 = (__global const ZP4 * restrict const)&reg[REG_XP * N_SZ];
+#define DECLARE_VARP_REGv4(REG_XP)	__global const ZP4 * restrict const xp4 = (__global const ZP4 * restrict const)&regm[REG_XP * PRM_COUNT * N_SZ + lid * N_SZ];
 
 
 // --- transform without local mem ---
@@ -2285,15 +2282,15 @@ INLINE RNS_K extract_encode_last(const big_type f, const ulong4 base_const)
 #endif
 
 __kernel __attribute__((reqd_work_group_size(CARRY_WG_SZ, 1, 1)))
-void carry_mul(__global ZP * restrict const reg, __global big_type * restrict const carry, const ulong4 base_const, const uint_32 a)
+void carry_mul(__global ZP * restrict const regm, __global big_type * restrict const carry, const ulong4 base_const, const uint_32 a)
 {
 	const sz_t id = (sz_t)get_global_id(0);
-	__global ZP * restrict const xi = &reg[REG0 * N_SZ + CARRY_LENGTH * id];
+	__global ZP * restrict const xi = &regm[REG0 * PRM_COUNT * N_SZ + CARRY_LENGTH * id];
 	__local big_type cl[CARRY_WG_SZ];	// size is CARRY_WG_SZ * PRM_COUNT * 4 bytes. TODO: max size is LN + LBASE
 	pck_type r[CARRY_LENGTH];
 
 	// assert CARRY_LENGTH = 4
-	ZP4 x4[PRM_COUNT]; for (sz_t k = 0; k < PRM_COUNT; ++k) x4[k] = load4g(xi, k * Z_OFFSET / 4);
+	ZP4 x4[PRM_COUNT]; for (sz_t k = 0; k < PRM_COUNT; ++k) x4[k] = load4g(xi, k * N_SZ / 4);
 	RNS_K y[4]; for (sz_t k = 0; k < PRM_COUNT; ++k) { y[0].r[k] = x4[k].s0; y[1].r[k] = x4[k].s1; y[2].r[k] = x4[k].s2; y[3].r[k] = x4[k].s3; }
 
 	big_type f = big_zero();
@@ -2325,10 +2322,10 @@ void carry_mul(__global ZP * restrict const reg, __global big_type * restrict co
 }
 
 __kernel
-void carry_complete(__global ZP * restrict const reg, __global const big_type * restrict const carry, const ulong4 base_const)
+void carry_complete(__global ZP * restrict const regm, __global const big_type * restrict const carry, const ulong4 base_const)
 {
 	const sz_t id = (sz_t)get_global_id(0);
-	__global ZP * restrict const xi = &reg[REG0 * N_SZ + CARRY_LENGTH * CARRY_WG_SZ * id];
+	__global ZP * restrict const xi = &regm[REG0 * PRM_COUNT * N_SZ + CARRY_LENGTH * CARRY_WG_SZ * id];
 
 	// assert CARRY_LENGTH = 4
 	pck_type y[4]; loadRNS_K_pck4(y, xi);
@@ -2348,20 +2345,20 @@ void carry_complete(__global ZP * restrict const reg, __global const big_type * 
 // --- misc ---
 
 __kernel
-void set(__global ZP4 * restrict const reg, const uint_32 a)
+void set(__global ZP4 * restrict const regm, const uint_32 a)
 {
 	const sz_t id = (sz_t)get_global_id(0);
-	__global ZP4 * restrict const x = &reg[REG0 * N_SZ / 4];
+	__global ZP4 * restrict const x = &regm[REG0 * PRM_COUNT * N_SZ / 4];
 
-	for (sz_t k = 0; k < PRM_COUNT; ++k) x[k * Z_OFFSET / 4 + id] = (id == 0) ? (ZP4)(a, 0, 0, 0) : (ZP4)(0, 0, 0, 0);
+	for (sz_t k = 0; k < PRM_COUNT; ++k) x[k * N_SZ / 4 + id] = (id == 0) ? (ZP4)(a, 0, 0, 0) : (ZP4)(0, 0, 0, 0);
 }
 
 __kernel
-void copy(__global ZP4 * restrict const reg, const uint_32 reg_y, const uint_32 reg_x)
+void copy(__global ZP4 * restrict const regm, const uint_32 reg_y, const uint_32 reg_x)
 {
 	const sz_t id = (sz_t)get_global_id(0);
-	__global ZP4 * restrict const y = &reg[reg_y * N_SZ / 4];
-	__global const ZP4 * restrict const x = &reg[reg_x * N_SZ / 4];
+	__global ZP4 * restrict const y = &regm[reg_y * PRM_COUNT * N_SZ / 4];
+	__global const ZP4 * restrict const x = &regm[reg_x * PRM_COUNT * N_SZ / 4];
 
-	for (sz_t k = 0; k < PRM_COUNT; ++k) y[k * Z_OFFSET / 4 + id] = x[k * Z_OFFSET / 4 + id];
+	for (sz_t k = 0; k < PRM_COUNT; ++k) y[k * N_SZ / 4 + id] = x[k * N_SZ / 4 + id];
 }

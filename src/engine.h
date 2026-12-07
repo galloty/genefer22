@@ -508,7 +508,7 @@ public:
 		else if (LN == 18) { forward256_0(); mul1024(); backward256_0(); }
 		else if (LN == 19) { forward256_0(); mul2048(); backward256_0(); }
 		else if (LN == 20) { forward256_0(); mul4096(); backward256_0(); }
-		else if (LN == 21) { forward1024_0(); mul2048(); backward64_0(); }
+		else if (LN == 21) { forward1024_0(); mul2048(); backward1024_0(); }
 		else if (LN == 22) { forward1024_0(); mul4096(); backward1024_0(); }
 		else if (LN == 23) { forward64_0(); forward64_11(); mul2048(); backward64_11(); backward64_0(); }
 #endif

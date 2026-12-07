@@ -44,15 +44,13 @@ public:
 	finline static uint_32 _add(const uint_32 lhs, const uint_32 rhs, const uint_32 p) { return lhs + rhs - ((lhs >= p - rhs) ? p : 0); }
 	finline static uint_32 _sub(const uint_32 lhs, const uint_32 rhs, const uint_32 p) { return lhs - rhs + ((lhs < rhs) ? p : 0); }
 
-	// Montgomery multiplication by a constant: 1 mul + 2 mul_hi
-	finline static uint_32 _mul_const(const uint_32 lhs, const uint_32 rhs, const uint_32 rhs_Q, const uint_32 p)
+	// Montgomery multiplication
+	finline static uint_32 _mul(const uint_32 lhs, const uint_32 rhs, const uint_32 p, const uint_32 q)
 	{
-		const uint_32 mp = mul_hi(lhs * rhs_Q, p);
-		return _sub(mul_hi(lhs, rhs), mp, p);
+		const uint_64 t = lhs * (uint_64)(rhs);
+		const uint_32 lo = (uint_32)(t), hi = (uint_32)(t >> 32);
+		return _sub(hi, mul_hi(lo * q, p), p);
 	}
-
-	// Montgomery multiplication: 2 mul + 2 mul_hi
-	finline static uint_32 _mul(const uint_32 lhs, const uint_32 rhs, const uint_32 p, const uint_32 q) { return _mul_const(lhs, rhs, rhs * q, p); }
 
 	static ZP _pow(const ZP & lhs, const uint_32 e, const size_t k)
 	{
@@ -315,11 +313,6 @@ public:
 		for (size_t k = 1; k < prm_count; ++k) src << ", " << Mod::toMonty(two31, k) << "u";
 		src << " };" << std::endl;
 
-		const ZP base = b;	// TODO parameter
-		src << "#define CBASE\tconst uint c_base[" << prm_count << "] = { " << Mod::toMonty(base, 0) << "u";
-		for (size_t k = 1; k < prm_count; ++k) src << ", " << Mod::toMonty(base, k) << "u";
-		src << " };" << std::endl;
-
 		for (size_t i = 1; i < prm_count; ++i)
 		{
 			for (size_t j = 0; j < i; ++j)
@@ -364,11 +357,19 @@ public:
 		_p_engine->alloc_memory(reg_count);
 		_p_engine->create_kernels();
 
+		ZP * const buf = _buf;
 		for (size_t k = 0; k < prm_count; ++k)
 		{
-			Mod::set_roots(_buf, LN, k);
-			_p_engine->write_memory_w(_buf, k);
+			Mod::set_roots(buf, LN, k);
+			_p_engine->write_memory_w(buf, k);
 		}
+
+		for (size_t k = 0; k < prm_count; ++k)
+		{
+			const ZP base = Mod::toMonty(b, k);
+			buf[k] = Mod::mul(base, base, k);
+		}
+		_p_engine->write_memory_b2(buf);
 	}
 
 	virtual ~transformGPU()

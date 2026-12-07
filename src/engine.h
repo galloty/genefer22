@@ -478,7 +478,7 @@ public:
 		else if (LN == 18) { forward256_0(); square1024(); backward256_0(); }
 		else if (LN == 19) { forward256_0(); square2048(); backward256_0(); }
 		else if (LN == 20) { forward256_0(); square4096(); backward256_0(); }
-		else if (LN == 21) { forward64_0(); forward64_9(); square512(); backward64_9(); backward64_0(); }
+		else if (LN == 21) { forward1024_0(); square2048(); backward1024_0(); }
 		else if (LN == 22) { forward1024_0(); square4096(); backward1024_0(); }
 		else if (LN == 23) { forward64_0(); forward64_11(); square2048(); backward64_11(); backward64_0(); }
 #endif
@@ -499,7 +499,7 @@ public:
 		else if (LN == 18) { forward256_0(); mul1024(); backward256_0(); }
 		else if (LN == 19) { forward256_0(); mul2048(); backward256_0(); }
 		else if (LN == 20) { forward256_0(); mul4096(); backward256_0(); }
-		else if (LN == 21) { forward64_0(); forward64_9(); mul512(); backward64_9(); backward64_0(); }
+		else if (LN == 21) { forward1024_0(); mul2048(); backward64_0(); }
 		else if (LN == 22) { forward1024_0(); mul4096(); backward1024_0(); }
 		else if (LN == 23) { forward64_0(); forward64_11(); mul2048(); backward64_11(); backward64_0(); }
 #endif
@@ -549,7 +549,7 @@ public:
 		else if (LN == 18) { forward256p_0(); fwd1024p(); }
 		else if (LN == 19) { forward256p_0(); fwd2048p(); }
 		else if (LN == 20) { forward256p_0(); fwd4096p(); }
-		else if (LN == 21) { forward64p_0(); forward64p_9(); fwd512p(); }
+		else if (LN == 21) { forward1024p_0(); fwd2048p(); }
 		else if (LN == 22) { forward1024p_0(); fwd4096p(); }
 		else if (LN == 23) { forward64p_0(); forward64p_11(); fwd2048p(); }
 #endif

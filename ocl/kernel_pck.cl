@@ -2589,17 +2589,35 @@ INLINE big_type big_set_i256(const int_256 x)
 }
 #endif
 
+#if defined(PTX_ASM)
+
 INLINE big_type big_add(const big_type x, const big_type y)
 {
 	big_type r;
-// #if defined(PTX_ASM)
-// 	asm volatile ("add.cc.u64 %0, %1, %2;" : "=r" (r.s0) : "r" (x.s0), "r" (y.s0));
-// 	asm volatile ("addc.s64 %0, %1, %2;" : "=r" (r.s1) : "r" (x.s1), "r" (y.s1));
+// #if (PRM_COUNT == 3)
+// 	asm ("{\n\t"
+// 		"add.cc.u64 %0, %2, %4;\n\t"
+// 		"addc.s32 %1, %3, %5;\n\t"
+// 		"}"
+// 		: "=l" (r.l[0]), "=r" (r.h)
+// 		: "=l" (x.l[0]) : "r" (x.h),
+// 		  "=l" (y.l[0]) : "r" (y.h));
 // #else
 	bool carry = false;
 	for (sz_t i = 0; i < BIG_LSIZE; ++i) r.l[i] = _addcc(x.l[i], y.l[i], &carry);
 	r.h = x.h + y.h + (carry ? 1: 0);
 // #endif
+	return r;
+}
+
+#endif	// PTX_ASM
+
+INLINE big_type big_add(const big_type x, const big_type y)
+{
+	big_type r;
+	bool carry = false;
+	for (sz_t i = 0; i < BIG_LSIZE; ++i) r.l[i] = _addcc(x.l[i], y.l[i], &carry);
+	r.h = x.h + y.h + (carry ? 1: 0);
 	return r;
 }
 

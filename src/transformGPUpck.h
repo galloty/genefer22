@@ -68,7 +68,7 @@ public:
 		return ZP(r);
 	}
 
-	static ZP _primroot_n(const int ln, const size_t k) { return ZP(_pow(Mod::toMonty(primroot[k], k), (P[k] - 1) >> ln, k)); }
+	static ZP _primroot_n(const uint32_t n, const size_t k) { return ZP(_pow(toMonty(primroot[k], k), (P[k] - 1) / n, k)); }
 
 public:
 	static const size_t PSIZE = 14;
@@ -110,27 +110,22 @@ public:
 	static ZP invert(const ZP & lhs, const size_t k) { return _pow(lhs, P[k] - 2, k); }
 	static ZP norm(const int ln, const size_t k) { return ZP(P[k] - ((P[k] - 1) >> ln)); }
 
-	static void set_roots(ZP * const w_Q, ZP * const wi_Q, const int ln, const size_t k)
+	static ZP sqrtn(const uint32_t n, const size_t k) { return _pow(toMonty(primroot[k], k), (P[k] - 1) / n, k); }
+
+	static void set_roots(ZP * const w, const int ln, const size_t k)
 	{
 		const size_t n = size_t(1) << ln;
 
-		ZP sr_2s = _primroot_n(ln, k), sr_2si = invert(sr_2s, k);	// (-1)^{1/2s}
-		for (size_t s = n / 4; s >= 1; s /= 2)
+		for (size_t s = 1; s < n / 2; s *= 2)	// TODO opt
 		{
-			const ZP sr_s = mul(sr_2s, sr_2s, k), sr_si = mul(sr_2si, sr_2si, k);	// (-1)^{1/s}
-
-			ZP t_j = sr_2s, ti_j = sr_2si;
+			const ZP r_s = _primroot_n(uint32_t(4 * s), k);
 			for (size_t j = 0; j < s; ++j)
 			{
-				const size_t jr = _bitrev(j, s);
-				w_Q[s + jr] = t_j; wi_Q[s + jr] = ti_j;
-				t_j = mul(t_j, sr_s, k); ti_j = mul(ti_j, sr_si, k);
+				const size_t sj = s + j, sji = s + (s - j - 1);
+				const size_t e = _bitrev(j, 2 * s) + 1;
+				w[n / 2 + sji] = w[sj] = _pow(r_s, e, k);
 			}
-
-			sr_2s = sr_s; sr_2si = sr_si;
 		}
-
-		w_Q[0] = Mod::toMonty(w_Q[1], k);
 	}
 };
 
@@ -277,7 +272,7 @@ public:
 	transformGPU(const uint32_t b, const uint32_t ln, const size_t prm_count, const size_t pck_factor,
 				 const bool isBoinc, const size_t device, const size_t num_regs,
 				 const cl_platform_id boinc_platform_id, const cl_device_id boinc_device_id, const bool verbose)
-		: transform(size_t(1) << ln, ln, b, EKind::NTTpck), _prm_count(prm_count), _pck_factor(pck_factor), _reg_count(Reg0 + num_regs),
+		: transform(size_t(1) << ln, ln, b, EKind::NTTpck), _prm_count(prm_count), _pck_factor(pck_factor), _reg_count(num_regs),
 		_base(b), _buf(new ZP[prm_count << LN])
 	{
 		const size_t n = size_t(1) << LN;
@@ -292,6 +287,8 @@ public:
 
 		src << "#define LN_SZ\t" << LN << std::endl;
 		src << "#define N_SZ\t" << n << "u" << std::endl;
+		src << "#define VSIZE\t" << VSIZE << std::endl;
+		src << "#define LVSIZE\t" << LVSIZE << std::endl;
 		src << "#define PRM_COUNT\t" << prm_count << std::endl;
 		src << "#define PCK_FACTOR\t" << pck_factor << std::endl;
 
@@ -300,6 +297,12 @@ public:
 			src << "#define P" << k << "\t" << Mod::P[k] << "u" << std::endl;
 			src << "#define Q" << k << "\t" << Mod::Q[k] << "u" << std::endl;
 			src << "#define RSQ" << k << "\t" << Mod::rsq[k] << "u" << std::endl;
+			const ZP im_k = Mod::sqrtn(4, k);
+			src << "#define IM" << k << "\t" << im_k << "u" << std::endl;
+			src << "#define MFIM" << k << "\t" << Mod::toMonty(im_k, k) << "u" << std::endl;
+			const ZP sqrti_k = Mod::sqrtn(8, k);
+			src << "#define SQRTI" << k << "\t" << sqrti_k << "u" << std::endl;
+			src << "#define ISQRTI" << k << "\t" << Mod::mul(im_k, sqrti_k, k) << "u" << std::endl;
 		}
 
 		// Not converted into Montgomery form such that output is converted out of MF
@@ -332,20 +335,28 @@ public:
 		src << "#define CARRY_LENGTH\t" << CARRY_LENGTH << "u"  << std::endl;
 		src << "#define CARRY_WG_SZ\t" << _p_engine->get_carry_workgroup_size() << "u" << std::endl;
 
-		src << "#define REG0\t" << Reg0 << std::endl;
-		src << "#define REG_XP\t" << Reg_mul << std::endl;
-
-		src << "#define BLK16\t" << BLK16 << std::endl;
+		src << "#define W_SHFT\t" << n << "u" << std::endl;
+		src << "#define WI_SHFT\t" << n / 2 << "u" << std::endl;
+#if defined(USE_WI)
+		src << "#define USE_WI\t" << 1 << std::endl;
+#endif
 		src << "#define BLK32\t" << BLK32 << std::endl;
 		src << "#define BLK64\t" << BLK64 << std::endl;
 		src << "#define BLK128\t" << BLK128 << std::endl;
 		src << "#define BLK256\t" << BLK256 << std::endl;
 		src << "#define BLK512\t" << BLK512 << std::endl;
 		src << "#define BLK1024\t" << BLK1024 << std::endl;
-		src << "#define BLK2048\t" << BLK2048 << std::endl;
 
 		src << "#define CHUNK64\t" << CHUNK64 << std::endl;
-		src << "#define CHUNK512\t" << CHUNK512 << std::endl;
+		src << "#define CHUNK256\t" << CHUNK256 << std::endl;
+		src << "#define CHUNK1024\t" << CHUNK1024 << std::endl;
+
+#if defined(CHECK_RADIX4_FUNCTIONS)
+		src << "#define SHORT_FUNC\t" << 1 << std::endl;
+#endif
+#if defined(TUNE)
+		src << "#define ALL_FUNC\t" << 1 << std::endl;
+#endif
 
 		if (!_p_engine->readOpenCL("ocl/kernel_pck.cl", "src/ocl/kernel_pck.h", "src_ocl_kernel", src)) src << src_ocl_kernel;
 
@@ -355,8 +366,8 @@ public:
 
 		for (size_t k = 0; k < prm_count; ++k)
 		{
-			Mod::set_roots(&_buf[0 * (n / 2)], &_buf[1 * (n / 2)], LN, k);
-			_p_engine->write_memory(Reg_w * prm_count + k, _buf);
+			Mod::set_roots(_buf, LN, k);
+			_p_engine->write_memory_w(_buf, k);
 		}
 	}
 
@@ -373,34 +384,15 @@ public:
 	size_t getMemSize() const override { return _p_engine->get_data_size(); }
 	size_t getCacheSize() const override { return _p_engine->get_cache_size(); }
 
-private:
-	finline void NTT_forward8(const size_t reg_x)
-	{
-		if (LN <= 12) _p_engine->forward8_0(reg_x);
-		else if (LN <= 16) _p_engine->forward64_0(reg_x);
-		else _p_engine->forward512_0(reg_x);
-
-		if (LN >= 21) _p_engine->forward8(reg_x, LN - 3 - 9, 512);
-	}
-
-	finline void NTT_inverse8()
-	{
-		if (LN >= 21) _p_engine->backward8(LN - 3 - 9, 512);
-
-		if (LN <= 12) _p_engine->backward8_0();
-		else if (LN <= 16) _p_engine->backward64_0();
-		else _p_engine->backward512_0();
-	}
-
 protected:
 	void getZi(int32_t * const zi) const override
 	{
 		const size_t n = size_t(1) << LN;
 		const int_32 base = int_32(_base);
-		const size_t prm_count = _prm_count, pck_factor = _pck_factor;
+		const size_t pck_factor = _pck_factor;
 		ZP * const buf = _buf;
 
-		for (size_t l = 0; l < pck_factor; ++l) _p_engine->read_memory(Reg0 * prm_count + l, &buf[l * n]);
+		_p_engine->read_memory(buf, 0, pck_factor);
 
 		if (pck_factor == 1)
 		{
@@ -452,7 +444,7 @@ protected:
 		// else if (prm_count == 8) { ENCODE_BUF(8); }
 		else {}	// TODO
 
-		for (size_t k = 0; k < prm_count; ++k) _p_engine->write_memory(Reg0 * prm_count + k, &buf[k * n]);
+		_p_engine->write_memory(buf, 0, prm_count);
 	}
 
 public:
@@ -471,12 +463,13 @@ public:
 		if (pck_factor != _pck_factor) return false;
 		uint32_t n32; if (!cfile.read(reinterpret_cast<char *>(&n32), sizeof(n32))) return false;
 		if (n32 != n) return false;
-		
+
 		for (size_t i = 0; i < num_regs; ++i)
 		{
 			if (!cfile.read(reinterpret_cast<char *>(buf), prm_count * n * sizeof(ZP))) return false;
-			_p_engine->write_memory((Reg0 + i) * prm_count, buf, prm_count);
+			_p_engine->write_memory(buf, i * prm_count, prm_count);
 		}
+
 		return true;
 	}
 
@@ -498,7 +491,7 @@ public:
 
 		for (size_t i = 0; i < num_regs; ++i)
 		{
-			_p_engine->read_memory((Reg0 + i) * prm_count, buf, prm_count);
+			_p_engine->read_memory(buf, i * prm_count, prm_count);
 			if (!cfile.write(reinterpret_cast<const char *>(buf), prm_count * n * sizeof(ZP))) return;
 		}
 	}
@@ -510,9 +503,7 @@ public:
 
 	void squareMul(const int32_t a) override
 	{
-		NTT_forward8(Reg0);
 		_p_engine->square();
-		NTT_inverse8();
 		_p_engine->carry_mul(uint_32(a));
 	}
 
@@ -520,21 +511,17 @@ public:
 
 	void initMultiplicand(const size_t src) override
 	{
-		_p_engine->copy(Reg_mul, Reg0 + src);
-		NTT_forward8(Reg_mul);
-		_p_engine->fwd();
+		_p_engine->init_multiplicand(src);
 	}
 
 	void mul() override
 	{
-		NTT_forward8(Reg0);
 		_p_engine->mul();
-		NTT_inverse8();
 		_p_engine->carry_mul(1u);
 	}
 
 	void copy(const size_t dst, const size_t src) const override
 	{
-		_p_engine->copy(Reg0 + dst, Reg0 + src);
+		_p_engine->copy(dst, src);
 	}
 };

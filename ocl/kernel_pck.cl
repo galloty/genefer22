@@ -2589,44 +2589,69 @@ INLINE big_type big_set_i256(const int_256 x)
 }
 #endif
 
+INLINE big_type big_add(const big_type x, const big_type y)
+{
+	big_type r;
 #if defined(PTX_ASM)
-
-INLINE big_type big_add(const big_type x, const big_type y)
-{
-	big_type r;
-// #if (PRM_COUNT == 3)
-// 	asm ("{\n\t"
-// 		"add.cc.u64 %0, %2, %4;\n\t"
-// 		"addc.s32 %1, %3, %5;\n\t"
-// 		"}"
-// 		: "=l" (r.l[0]), "=r" (r.h)
-// 		: "=l" (x.l[0]) : "r" (x.h),
-// 		  "=l" (y.l[0]) : "r" (y.h));
-// #else
+#if (PRM_COUNT == 3)
+	asm ("{\n\t"
+		"add.cc.u64 %0, %2, %4;\n\t"
+		"addc.s32 %1, %3, %5;\n\t"
+		"}"
+		: "=l" (r.l[0]), "=r" (r.h)
+		: "l" (x.l[0]), "r" (x.h),
+		  "l" (y.l[0]), "r" (y.h));
+#elif (PRM_COUNT == 4)
+	asm ("{\n\t"
+		"add.cc.u64 %0, %2, %4;\n\t"
+		"addc.s64 %1, %3, %5;\n\t"
+		"}"
+		: "=l" (r.l[0]), "=l" (r.h)
+		: "l" (x.l[0]), "l" (x.h),
+		  "l" (y.l[0]), "l" (y.h));
+#else
 	bool carry = false;
 	for (sz_t i = 0; i < BIG_LSIZE; ++i) r.l[i] = _addcc(x.l[i], y.l[i], &carry);
 	r.h = x.h + y.h + (carry ? 1: 0);
-// #endif
-	return r;
-}
-
-#endif	// PTX_ASM
-
-INLINE big_type big_add(const big_type x, const big_type y)
-{
-	big_type r;
+#endif	// PRM_COUNT
+#else	// PTX_ASM
 	bool carry = false;
 	for (sz_t i = 0; i < BIG_LSIZE; ++i) r.l[i] = _addcc(x.l[i], y.l[i], &carry);
 	r.h = x.h + y.h + (carry ? 1: 0);
+#endif
 	return r;
 }
 
 INLINE big_type big_sub(const big_type x, const big_type y)
 {
 	big_type r;
+#if defined(PTX_ASM)
+#if (PRM_COUNT == 3)
+	asm ("{\n\t"
+		"sub.cc.u64 %0, %2, %4;\n\t"
+		"subc.s32 %1, %3, %5;\n\t"
+		"}"
+		: "=l" (r.l[0]), "=r" (r.h)
+		: "l" (x.l[0]), "r" (x.h),
+		  "l" (y.l[0]), "r" (y.h));
+#elif (PRM_COUNT == 4)
+	asm ("{\n\t"
+		"sub.cc.u64 %0, %2, %4;\n\t"
+		"subc.s64 %1, %3, %5;\n\t"
+		"}"
+		: "=l" (r.l[0]), "=l" (r.h)
+		: "l" (x.l[0]), "l" (x.h),
+		  "l" (y.l[0]), "l" (y.h));
+#else
 	bool carry = false;
 	for (sz_t i = 0; i < BIG_LSIZE; ++i) r.l[i] = _subcc(x.l[i], y.l[i], &carry);
 	r.h = x.h - y.h - (carry ? 1: 0);
+#endif	// PRM_COUNT
+#else	// PTX_ASM
+	bool carry = false;
+	for (sz_t i = 0; i < BIG_LSIZE; ++i) r.l[i] = _subcc(x.l[i], y.l[i], &carry);
+	r.h = x.h - y.h - (carry ? 1: 0);
+#endif
 	return r;
 }
 
@@ -3020,8 +3045,25 @@ INLINE RNS_K extract_encode_last(const big_type f, const ulong4 base_const)
 
 #endif
 
+INLINE void carry_2(__global ZP * restrict const zi, const __local big_type * const cl, const pck_type * const r, const ulong4 base_const, const sz_t lid)
+{
+	big_type f = (lid != 0) ? cl[lid - 1] : big_zero();
+	for (size_t j = 0; j < CARRY_LENGTH - 1; ++j)
+	{
+		f = big_add_pck(f, r[j]);
+		const RNS_K u = extract_encode(&f, base_const);
+		if (lid > 0) storeRNS_K(&zi[j], u); else storeRNS_K_pck(&zi[j], r[j]);
+	}
+
+	f = big_add_pck(f, r[CARRY_LENGTH - 1]);
+	const RNS_K u = extract_encode_last(f, base_const);
+	storeRNS_K(&zi[CARRY_LENGTH - 1], u);
+	if (lid > 0) storeRNS_K(&zi[CARRY_LENGTH - 1], u); else storeRNS_K_pck(&zi[CARRY_LENGTH - 1], r[CARRY_LENGTH - 1]);
+
+}
+
 __kernel __attribute__((reqd_work_group_size(CARRY_WG_SZ, 1, 1)))
-void carry_mul(__global ZP * restrict const z, __global big_type * restrict const carry, const ulong4 base_const, const uint_32 a)
+void carry_dup(__global ZP * restrict const z, __global big_type * restrict const carry, const ulong4 base_const, const int_32 dup)
 {
 	const sz_t id = (sz_t)get_global_id(0);
 	__global ZP * restrict const zi = &z[CARRY_LENGTH * id];
@@ -3036,7 +3078,9 @@ void carry_mul(__global ZP * restrict const z, __global big_type * restrict cons
 	for (sz_t j = 0; j < CARRY_LENGTH; ++j)
 	{
 		// norm is not converted into Montgomery form such that x[i] * norm is converted out of MF
-		f = big_add(f, big_mul_u32(getK_i(mulmodK(y[j], NORM_K())), a));
+		big_type l = getK_i(mulmodK(y[j], NORM_K()));
+		if (dup != 0) l = big_add(l, l);
+		f = big_add(f, l);
 		r[j] = extract_shift(&f, base_const);
 	}
 
@@ -3046,18 +3090,7 @@ void carry_mul(__global ZP * restrict const z, __global big_type * restrict cons
 
 	barrier(CLK_LOCAL_MEM_FENCE);
 
-	f = (lid != 0) ? cl[lid - 1] : big_zero();
-	for (size_t j = 0; j < CARRY_LENGTH - 1; ++j)
-	{
-		f = big_add_pck(f, r[j]);
-		const RNS_K u = extract_encode(&f, base_const);
-		if (lid > 0) storeRNS_K(&zi[j], u); else storeRNS_K_pck(&zi[j], r[j]);
-	}
-
-	f = big_add_pck(f, r[CARRY_LENGTH - 1]);
-	const RNS_K u = extract_encode_last(f, base_const);
-	storeRNS_K(&zi[CARRY_LENGTH - 1], u);
-	if (lid > 0) storeRNS_K(&zi[CARRY_LENGTH - 1], u); else storeRNS_K_pck(&zi[CARRY_LENGTH - 1], r[CARRY_LENGTH - 1]);
+	carry_2(zi, cl, r, base_const, lid);
 }
 
 __kernel
@@ -3079,6 +3112,34 @@ void carry_complete(__global ZP * restrict const z, __global const big_type * re
 
 	f = big_add_pck(f, y[CARRY_LENGTH - 1]);
 	storeRNS_K(&zi[CARRY_LENGTH - 1], extract_encode_last(f, base_const));
+}
+
+__kernel __attribute__((reqd_work_group_size(CARRY_WG_SZ, 1, 1)))
+void mul_scalar(__global ZP * restrict const z, __global big_type * restrict const carry, const ulong4 base_const, const uint_32 a)
+{
+	const sz_t id = (sz_t)get_global_id(0);
+	__global ZP * restrict const zi = &z[CARRY_LENGTH * id];
+	__local big_type cl[CARRY_WG_SZ];
+	pck_type r[CARRY_LENGTH];
+
+	// assert CARRY_LENGTH = 4
+	ZP4 x4[PRM_COUNT]; for (sz_t k = 0; k < PRM_COUNT; ++k) x4[k] = load4g(zi, k * N_SZ / 4);
+	RNS_K y[4]; for (sz_t k = 0; k < PRM_COUNT; ++k) { y[0].r[k] = x4[k].s0; y[1].r[k] = x4[k].s1; y[2].r[k] = x4[k].s2; y[3].r[k] = x4[k].s3; }
+
+	big_type f = big_zero();
+	for (sz_t j = 0; j < CARRY_LENGTH; ++j)
+	{
+		f = big_add(f, big_mul_u32(getK_i(y[j]), a));
+		r[j] = extract_shift(&f, base_const);
+	}
+
+	const sz_t lid = id % CARRY_WG_SZ;
+	cl[lid] = f;
+	if (lid == CARRY_WG_SZ - 1) carry[id / CARRY_WG_SZ] = f;
+
+	barrier(CLK_LOCAL_MEM_FENCE);
+
+	carry_2(zi, cl, r, base_const, lid);
 }
 
 // --- misc ---

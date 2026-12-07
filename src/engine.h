@@ -101,7 +101,7 @@ private:
 	cl_kernel _mul32 = nullptr, _mul64 = nullptr, _mul128 = nullptr, _mul256 = nullptr;
 	cl_kernel _mul512 = nullptr, _mul1024 = nullptr, _mul2048 = nullptr, _mul4096 = nullptr;
 
-	cl_kernel _carry_mul = nullptr, _carry_complete = nullptr;
+	cl_kernel _carry_dup = nullptr, _carry_complete = nullptr, _mul_scalar = nullptr;
 	cl_kernel _set = nullptr, _copy = nullptr, _copyp = nullptr;
 
 	std::vector<cl_kernel> _kernels;
@@ -280,8 +280,9 @@ public:
 		CREATE_MUL_KERNEL(mul2048);
 		CREATE_MUL_KERNEL(mul4096);
 #endif
-		CREATE_KERNEL_CARRY(carry_mul);
+		CREATE_KERNEL_CARRY(carry_dup);
 		CREATE_KERNEL_CARRY(carry_complete);
+		CREATE_KERNEL_CARRY(mul_scalar);
 
 		CREATE_KERNEL(set);
 		CREATE_KERNEL(copy);
@@ -555,10 +556,21 @@ public:
 #endif
 	}
 
+	void carry_dup(const bool dup)
+	{
+		const int_32 idup = dup ? 1 : 0;
+		_setKernelArg(_carry_dup, 3, sizeof(int_32), &idup);
+		_executeKernel(_carry_dup, (1u << LN) / CARRY_LENGTH, 1u << _carry_shift[LN]);
+		_executeKernel(_carry_complete, ((1u << LN) / CARRY_LENGTH) >> _carry_shift[LN]);
+	}
+
+
 	void carry_mul(const uint_32 a)
 	{
-		_setKernelArg(_carry_mul, 3, sizeof(uint_32), &a);
-		_executeKernel(_carry_mul, (1u << LN) / CARRY_LENGTH, 1u << _carry_shift[LN]);
+		carry_dup(false);
+
+		_setKernelArg(_mul_scalar, 3, sizeof(uint_32), &a);
+		_executeKernel(_mul_scalar, (1u << LN) / CARRY_LENGTH, 1u << _carry_shift[LN]);
 		_executeKernel(_carry_complete, ((1u << LN) / CARRY_LENGTH) >> _carry_shift[LN]);
 	}
 

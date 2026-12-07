@@ -501,13 +501,21 @@ public:
 		_p_engine->set(uint_32(a));
 	}
 
-	void squareMul(const int32_t a) override
+	void squareDup(const bool dup) override
 	{
 		_p_engine->square();
-		_p_engine->carry_mul(uint_32(a));
+		_p_engine->carry_dup(dup);
 	}
 
-	void squareDup(const bool dup) override { squareMul(dup ? 2 : 1); }
+	void squareMul(const int32_t a) override
+	{
+		if (a <= 2) squareDup(a == 2);
+		else
+		{
+			_p_engine->square();
+			_p_engine->carry_mul(uint_32(a));
+		}
+	}
 
 	void initMultiplicand(const size_t src) override
 	{
@@ -517,7 +525,7 @@ public:
 	void mul() override
 	{
 		_p_engine->mul();
-		_p_engine->carry_mul(1u);
+		_p_engine->carry_dup(false);
 	}
 
 	void copy(const size_t dst, const size_t src) const override

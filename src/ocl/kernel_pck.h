@@ -134,7 +134,6 @@ static const char * const src_ocl_kernel = \
 "#define ISQRTI13		559090460u\n" \
 "#define CNORM	const uint c_norm[3] = { 4194176001u, 4076739073u, 3942525441u };\n" \
 "#define CTWO31	const uint c_two31[3] = { 116232553u, 3760650941u, 1905249207u };\n" \
-"#define CBASE	const uint c_base[3] = { 2146304001u, 1047120724u, 2770555317u };\n" \
 "#define INVP1_P0		1797558821u\n" \
 "#define INVP2_P0		3075822917u\n" \
 "#define INVP2_P1		4076863457u\n" \
@@ -298,7 +297,7 @@ static const char * const src_ocl_kernel = \
 "}\n" \
 "\n" \
 "INLINE RNS_K NORM_K() { CNORM; RNS_K r; for (sz_t k = 0; k < PRM_COUNT; ++k) r.r[k] = c_norm[k]; return r; }\n" \
-"INLINE RNS_K BASE_K() { CBASE; RNS_K r; for (sz_t k = 0; k < PRM_COUNT; ++k) r.r[k] = c_base[k]; return r; }\n" \
+"INLINE RNS_K BASE2_K(const __global uint * restrict const base2_vec) { RNS_K r; for (sz_t k = 0; k < PRM_COUNT; ++k) r.r[k] = base2_vec[k]; return r; }\n" \
 "INLINE RNS_K TWO31_K() { CTWO31; RNS_K r; for (sz_t k = 0; k < PRM_COUNT; ++k) r.r[k] = c_two31[k]; return r; }\n" \
 "\n" \
 "#if (PCK_FACTOR == 1)\n" \
@@ -2604,23 +2603,66 @@ static const char * const src_ocl_kernel = \
 "INLINE big_type big_add(const big_type x, const big_type y)\n" \
 "{\n" \
 "	big_type r;\n" \
-"// #if defined(PTX_ASM)\n" \
-"// 	asm volatile (\"add.cc.u64 %0, %1, %2;\" : \"=r\" (r.s0) : \"r\" (x.s0), \"r\" (y.s0));\n" \
-"// 	asm volatile (\"addc.s64 %0, %1, %2;\" : \"=r\" (r.s1) : \"r\" (x.s1), \"r\" (y.s1));\n" \
-"// #else\n" \
+"#if defined(PTX_ASM)\n" \
+"#if (PRM_COUNT == 3)\n" \
+"	asm (\"{\\n\\t\"\n" \
+"		\"add.cc.u64 %0, %2, %4;\\n\\t\"\n" \
+"		\"addc.s32 %1, %3, %5;\\n\\t\"\n" \
+"		\"}\"\n" \
+"		: \"=l\" (r.l[0]), \"=r\" (r.h)\n" \
+"		: \"l\" (x.l[0]), \"r\" (x.h),\n" \
+"		  \"l\" (y.l[0]), \"r\" (y.h));\n" \
+"#elif (PRM_COUNT == 4)\n" \
+"	asm (\"{\\n\\t\"\n" \
+"		\"add.cc.u64 %0, %2, %4;\\n\\t\"\n" \
+"		\"addc.s64 %1, %3, %5;\\n\\t\"\n" \
+"		\"}\"\n" \
+"		: \"=l\" (r.l[0]), \"=l\" (r.h)\n" \
+"		: \"l\" (x.l[0]), \"l\" (x.h),\n" \
+"		  \"l\" (y.l[0]), \"l\" (y.h));\n" \
+"#else\n" \
 "	bool carry = false;\n" \
 "	for (sz_t i = 0; i < BIG_LSIZE; ++i) r.l[i] = _addcc(x.l[i], y.l[i], &carry);\n" \
 "	r.h = x.h + y.h + (carry ? 1: 0);\n" \
-"// #endif\n" \
+"#endif	// PRM_COUNT\n" \
+"#else	// PTX_ASM\n" \
+"	bool carry = false;\n" \
+"	for (sz_t i = 0; i < BIG_LSIZE; ++i) r.l[i] = _addcc(x.l[i], y.l[i], &carry);\n" \
+"	r.h = x.h + y.h + (carry ? 1: 0);\n" \
+"#endif\n" \
 "	return r;\n" \
 "}\n" \
 "\n" \
 "INLINE big_type big_sub(const big_type x, const big_type y)\n" \
 "{\n" \
 "	big_type r;\n" \
+"#if defined(PTX_ASM)\n" \
+"#if (PRM_COUNT == 3)\n" \
+"	asm (\"{\\n\\t\"\n" \
+"		\"sub.cc.u64 %0, %2, %4;\\n\\t\"\n" \
+"		\"subc.s32 %1, %3, %5;\\n\\t\"\n" \
+"		\"}\"\n" \
+"		: \"=l\" (r.l[0]), \"=r\" (r.h)\n" \
+"		: \"l\" (x.l[0]), \"r\" (x.h),\n" \
+"		  \"l\" (y.l[0]), \"r\" (y.h));\n" \
+"#elif (PRM_COUNT == 4)\n" \
+"	asm (\"{\\n\\t\"\n" \
+"		\"sub.cc.u64 %0, %2, %4;\\n\\t\"\n" \
+"		\"subc.s64 %1, %3, %5;\\n\\t\"\n" \
+"		\"}\"\n" \
+"		: \"=l\" (r.l[0]), \"=l\" (r.h)\n" \
+"		: \"l\" (x.l[0]), \"l\" (x.h),\n" \
+"		  \"l\" (y.l[0]), \"l\" (y.h));\n" \
+"#else\n" \
 "	bool carry = false;\n" \
 "	for (sz_t i = 0; i < BIG_LSIZE; ++i) r.l[i] = _subcc(x.l[i], y.l[i], &carry);\n" \
 "	r.h = x.h - y.h - (carry ? 1: 0);\n" \
+"#endif	// PRM_COUNT\n" \
+"#else	// PTX_ASM\n" \
+"	bool carry = false;\n" \
+"	for (sz_t i = 0; i < BIG_LSIZE; ++i) r.l[i] = _subcc(x.l[i], y.l[i], &carry);\n" \
+"	r.h = x.h - y.h - (carry ? 1: 0);\n" \
+"#endif\n" \
 "	return r;\n" \
 "}\n" \
 "\n" \
@@ -2916,7 +2958,7 @@ static const char * const src_ocl_kernel = \
 "\n" \
 "#endif\n" \
 "\n" \
-"INLINE RNS_K encode(const RNS_K x, const int_32 r) { return addmodK(mulmodK(x, BASE_K()), setK_i32(r)); }\n" \
+"INLINE RNS_K encode_b2(const RNS_K x, const int_32 r, const __global uint * restrict const base2_vec) { return addmodK(mulmodK(x, BASE2_K(base2_vec)), setK_i32(r)); }\n" \
 "INLINE RNS_K encode31(const RNS_K x, const uint_32 r) { return addmodK(mulmodK(x, TWO31_K()), setK_u32(r)); }\n" \
 "\n" \
 "#if (PCK_FACTOR == 1)\n" \
@@ -2935,13 +2977,13 @@ static const char * const src_ocl_kernel = \
 "	return r;\n" \
 "}\n" \
 "\n" \
-"INLINE RNS_K extract_encode(big_type * const f, const ulong4 base_const)\n" \
+"INLINE RNS_K extract_encode(big_type * const f, const ulong4 base_const, const __global uint * restrict const base2_vec)\n" \
 "{\n" \
 "	const pck_type r = extract_shift(f, base_const);\n" \
 "	return setK_i32(r.r);\n" \
 "}\n" \
 "\n" \
-"INLINE RNS_K extract_encode_last(const big_type f, const ulong4 base_const)\n" \
+"INLINE RNS_K extract_encode_last(const big_type f, const ulong4 base_const, const __global uint * restrict const base2_vec)\n" \
 "{\n" \
 "	return setK_i32((int_32)(f.l[0]));\n" \
 "}\n" \
@@ -2957,22 +2999,16 @@ static const char * const src_ocl_kernel = \
 "	return r;\n" \
 "}\n" \
 "\n" \
-"INLINE RNS_K extract_encode(big_type * const f, const ulong4 base_const)\n" \
+"INLINE RNS_K extract_encode(big_type * const f, const ulong4 base_const, const __global uint * restrict const base2_vec)\n" \
 "{\n" \
-"	const int base_shl_32 = (int)(base_const.s2 >> 32);\n" \
-"	const uint_32 base_32 = (uint_32)(base_const.s3), base_inv_32 = (uint_32)(base_const.s3 >> 32);\n" \
-"\n" \
 "	const pck_type r = extract_shift(f, base_const);\n" \
 "	const uint_32 r0 = (uint_32)(r.r[0]) & ((1u << 31) - 1); const int_32 r1 = (int_32)(r.r[0] >> 31);\n" \
 "	const RNS_K x = setK_i32(r1);\n" \
 "	return encode31(x, r0);\n" \
 "}\n" \
 "\n" \
-"INLINE RNS_K extract_encode_last(const big_type f, const ulong4 base_const)\n" \
+"INLINE RNS_K extract_encode_last(const big_type f, const ulong4 base_const, const __global uint * restrict const base2_vec)\n" \
 "{\n" \
-"	const int base_shl_32 = (int)(base_const.s2 >> 32);\n" \
-"	const uint_32 base_32 = (uint_32)(base_const.s3), base_inv_32 = (uint_32)(base_const.s3 >> 32);\n" \
-"\n" \
 "	const int_64 r = (int_64)(f.l[0]);\n" \
 "	const uint_32 r0 = (uint_32)(r) & ((1u << 31) - 1); const int_32 r1 = (int_32)(r >> 31);\n" \
 "	const RNS_K x = setK_i32(r1);\n" \
@@ -2983,39 +3019,60 @@ static const char * const src_ocl_kernel = \
 "\n" \
 "INLINE pck_type extract_shift(big_type * const f, const ulong4 base_const)\n" \
 "{\n" \
-"	const uint_64 r01 = (*f).l[0] & (BASE2 - 1);\n" \
-"	pck_type r; r.r[0] = (uint_32)(r01) & (BASE - 1); r.r[1] = (uint_32)(r01 >> LBASE);\n" \
-"	(*f) = big_rshift((*f), 2 * LBASE);\n" \
-"	const uint_64 r23 = (*f).l[0] & (BASE2 - 1);\n" \
-"	r.r[2] = (uint_32)(r23) & (BASE - 1); r.r[3] = (uint_32)(r23 >> LBASE);\n" \
-"	(*f) = big_rshift((*f), 2 * LBASE);\n" \
+"	const int base2_shl_64 = (int)(base_const.s2);\n" \
+"	const uint_64 base2_64 = (uint_64)(base_const.s0), base2_inv_64 = (uint_64)(base_const.s1);\n" \
+"\n" \
+"	pck_type r; r.r[0] = big_div_rem64(f, base2_64, base2_inv_64, base2_shl_64);\n" \
+"	r.r[1] = big_div_rem64(f, base2_64, base2_inv_64, base2_shl_64);\n" \
 "	return r;\n" \
 "}\n" \
 "\n" \
-"INLINE RNS_K extract_encode(big_type * const f, const ulong4 base_const)\n" \
+"INLINE RNS_K extract_encode(big_type * const f, const ulong4 base_const, const __global uint * restrict const base2_vec)\n" \
 "{\n" \
 "	const pck_type r = extract_shift(f, base_const);\n" \
-"	int_32 r3 = (int_32)(r.r[3]);\n" \
-"	if (r3 >= (int_32)(BASE / 2)) { r3 -= (int_32)(BASE); (*f) = big_inc((*f)); }	// balanced\n" \
-"	RNS_K x = setK_i32(r3); x = encode(x, r.r[2]); x = encode(x, r.r[1]);\n" \
-"	return encode(x, r.r[0]);\n" \
+"	const uint_32 r0 = (uint_32)(r.r[0]) & ((1u << 31) - 1); const int_32 r1 = (int_32)(r.r[0] >> 31);\n" \
+"	const uint_32 r2 = (uint_32)(r.r[1]) & ((1u << 31) - 1); const int_32 r3 = (int_32)(r.r[1] >> 31);\n" \
+"\n" \
+"	RNS_K x = setK_i32(r3); x = encode31(x, r2); x = encode_b2(x, setK_i32(r1), base2_vec);\n" \
+"	return encode31(x, r0);\n" \
 "}\n" \
 "\n" \
-"INLINE RNS_K extract_encode_last(const big_type f, const ulong4 base_const)\n" \
+"INLINE RNS_K extract_encode_last(const big_type f, const ulong4 base_const, const __global uint * restrict const base2_vec)\n" \
 "{\n" \
-"	const uint_64 r01 = f.l[0] & (BASE2 - 1);\n" \
-"	const uint_32 r0 = (uint_32)(r01) & (BASE - 1), r1 = (uint_32)(r01 >> LBASE);\n" \
-"	const big_type f23 = big_rshift(f, 2 * LBASE);\n" \
-"	const int_64 r23 = (int_64)(f23.l[0]);\n" \
-"	const uint_32 r2 = (uint_32)(r23) & (BASE - 1); const int_32 r3 = (int_32)(r23 >> LBASE);\n" \
-"	RNS_K x = setK_i32(r3); x = encode(x, r2); x = encode(x, r1);\n" \
-"	return encode(x, r0);\n" \
+"	const int base2_shl_64 = (int)(base_const.s2);\n" \
+"	const uint_64 base2_64 = (uint_64)(base_const.s0), base2_inv_64 = (uint_64)(base_const.s1);\n" \
+"\n" \
+"	int_64 r01 = big_div_rem64(f, base2_64, base2_inv_64, base2_shl_64);\n" \
+"	const int_64 r23 = (int_64)(f.l[0]);\n" \
+"	const uint_32 r0 = (uint_32)(r01) & ((1u << 31) - 1); const int_32 r1 = (int_32)(r01 >> 31);\n" \
+"	const uint_32 r2 = (uint_32)(r23) & ((1u << 31) - 1); const int_32 r3 = (int_32)(r23 >> 31);\n" \
+"\n" \
+"	RNS_K x = setK_i32(r3); x = encode31(x, r2); x = encode_b2(x, setK_i32(r1), base2_vec);\n" \
+"	return encode31(x, r0);\n" \
 "}\n" \
 "\n" \
 "#endif\n" \
 "\n" \
+"INLINE void carry_2(__global ZP * restrict const zi, const __local big_type * const cl, const pck_type * const r,\n" \
+"	const ulong4 base_const, const __global uint * restrict const base2_vec, const sz_t lid)\n" \
+"{\n" \
+"	big_type f = (lid != 0) ? cl[lid - 1] : big_zero();\n" \
+"	for (size_t j = 0; j < CARRY_LENGTH - 1; ++j)\n" \
+"	{\n" \
+"		f = big_add_pck(f, r[j]);\n" \
+"		const RNS_K u = extract_encode(&f, base_const, base2_vec);\n" \
+"		if (lid > 0) storeRNS_K(&zi[j], u); else storeRNS_K_pck(&zi[j], r[j]);\n" \
+"	}\n" \
+"\n" \
+"	f = big_add_pck(f, r[CARRY_LENGTH - 1]);\n" \
+"	const RNS_K u = extract_encode_last(f, base_const, base2_vec);\n" \
+"	storeRNS_K(&zi[CARRY_LENGTH - 1], u);\n" \
+"	if (lid > 0) storeRNS_K(&zi[CARRY_LENGTH - 1], u); else storeRNS_K_pck(&zi[CARRY_LENGTH - 1], r[CARRY_LENGTH - 1]);\n" \
+"}\n" \
+"\n" \
 "__kernel __attribute__((reqd_work_group_size(CARRY_WG_SZ, 1, 1)))\n" \
-"void carry_mul(__global ZP * restrict const z, __global big_type * restrict const carry, const ulong4 base_const, const uint_32 a)\n" \
+"void carry_dup(__global ZP * restrict const z, __global big_type * restrict const carry,\n" \
+"	const ulong4 base_const, const __global uint * restrict const base2_vec, const int_32 dup)\n" \
 "{\n" \
 "	const sz_t id = (sz_t)get_global_id(0);\n" \
 "	__global ZP * restrict const zi = &z[CARRY_LENGTH * id];\n" \
@@ -3030,7 +3087,9 @@ static const char * const src_ocl_kernel = \
 "	for (sz_t j = 0; j < CARRY_LENGTH; ++j)\n" \
 "	{\n" \
 "		// norm is not converted into Montgomery form such that x[i] * norm is converted out of MF\n" \
-"		f = big_add(f, big_mul_u32(getK_i(mulmodK(y[j], NORM_K())), a));\n" \
+"		big_type l = getK_i(mulmodK(y[j], NORM_K()));\n" \
+"		if (dup != 0) l = big_add(l, l);\n" \
+"		f = big_add(f, l);\n" \
 "		r[j] = extract_shift(&f, base_const);\n" \
 "	}\n" \
 "\n" \
@@ -3040,22 +3099,12 @@ static const char * const src_ocl_kernel = \
 "\n" \
 "	barrier(CLK_LOCAL_MEM_FENCE);\n" \
 "\n" \
-"	f = (lid != 0) ? cl[lid - 1] : big_zero();\n" \
-"	for (size_t j = 0; j < CARRY_LENGTH - 1; ++j)\n" \
-"	{\n" \
-"		f = big_add_pck(f, r[j]);\n" \
-"		const RNS_K u = extract_encode(&f, base_const);\n" \
-"		if (lid > 0) storeRNS_K(&zi[j], u); else storeRNS_K_pck(&zi[j], r[j]);\n" \
-"	}\n" \
-"\n" \
-"	f = big_add_pck(f, r[CARRY_LENGTH - 1]);\n" \
-"	const RNS_K u = extract_encode_last(f, base_const);\n" \
-"	storeRNS_K(&zi[CARRY_LENGTH - 1], u);\n" \
-"	if (lid > 0) storeRNS_K(&zi[CARRY_LENGTH - 1], u); else storeRNS_K_pck(&zi[CARRY_LENGTH - 1], r[CARRY_LENGTH - 1]);\n" \
+"	carry_2(zi, cl, r, base_const, base2_vec, lid);\n" \
 "}\n" \
 "\n" \
 "__kernel\n" \
-"void carry_complete(__global ZP * restrict const z, __global const big_type * restrict const carry, const ulong4 base_const)\n" \
+"void carry_complete(__global ZP * restrict const z, __global const big_type * restrict const carry,\n" \
+"	const ulong4 base_const, const __global uint * restrict const base2_vec)\n" \
 "{\n" \
 "	const sz_t id = (sz_t)get_global_id(0);\n" \
 "	__global ZP * restrict const zi = &z[CARRY_LENGTH * CARRY_WG_SZ * id];\n" \
@@ -3068,11 +3117,40 @@ static const char * const src_ocl_kernel = \
 "	for (sz_t j = 0; j < CARRY_LENGTH - 1; ++j)\n" \
 "	{\n" \
 "		f = big_add_pck(f, y[j]);\n" \
-"		storeRNS_K(&zi[j], extract_encode(&f, base_const));\n" \
+"		storeRNS_K(&zi[j], extract_encode(&f, base_const, base2_vec));\n" \
 "	}\n" \
 "\n" \
 "	f = big_add_pck(f, y[CARRY_LENGTH - 1]);\n" \
-"	storeRNS_K(&zi[CARRY_LENGTH - 1], extract_encode_last(f, base_const));\n" \
+"	storeRNS_K(&zi[CARRY_LENGTH - 1], extract_encode_last(f, base_const, base2_vec));\n" \
+"}\n" \
+"\n" \
+"__kernel __attribute__((reqd_work_group_size(CARRY_WG_SZ, 1, 1)))\n" \
+"void mul_scalar(__global ZP * restrict const z, __global big_type * restrict const carry,\n" \
+"	const ulong4 base_const, const __global uint * restrict const base2_vec, const uint_32 a)\n" \
+"{\n" \
+"	const sz_t id = (sz_t)get_global_id(0);\n" \
+"	__global ZP * restrict const zi = &z[CARRY_LENGTH * id];\n" \
+"	__local big_type cl[CARRY_WG_SZ];\n" \
+"	pck_type r[CARRY_LENGTH];\n" \
+"\n" \
+"	// assert CARRY_LENGTH = 4\n" \
+"	ZP4 x4[PRM_COUNT]; for (sz_t k = 0; k < PRM_COUNT; ++k) x4[k] = load4g(zi, k * N_SZ / 4);\n" \
+"	RNS_K y[4]; for (sz_t k = 0; k < PRM_COUNT; ++k) { y[0].r[k] = x4[k].s0; y[1].r[k] = x4[k].s1; y[2].r[k] = x4[k].s2; y[3].r[k] = x4[k].s3; }\n" \
+"\n" \
+"	big_type f = big_zero();\n" \
+"	for (sz_t j = 0; j < CARRY_LENGTH; ++j)\n" \
+"	{\n" \
+"		f = big_add(f, big_mul_u32(getK_i(y[j]), a));\n" \
+"		r[j] = extract_shift(&f, base_const);\n" \
+"	}\n" \
+"\n" \
+"	const sz_t lid = id % CARRY_WG_SZ;\n" \
+"	cl[lid] = f;\n" \
+"	if (lid == CARRY_WG_SZ - 1) carry[id / CARRY_WG_SZ] = f;\n" \
+"\n" \
+"	barrier(CLK_LOCAL_MEM_FENCE);\n" \
+"\n" \
+"	carry_2(zi, cl, r, base_const, base2_vec, lid);\n" \
 "}\n" \
 "\n" \
 "// --- misc ---\n" \

@@ -2498,7 +2498,7 @@ INLINE int_96 int_96_mad(const int_64 a, const uint_32 b, const uint_32 c)
 		"add.cc.u64 %0, %0, %2;\n\t"
 		"addc.s32 %1, %1, 0;\n\t"
 		"}"
-		: "=l" (r.l), "=r" (r.h)
+		: "+l" (r.l), "+r" (r.h)
 		: "l" (c64));
 #else
 	r.l += c; r.h += (r.l < c) ? 1: 0;
@@ -2547,7 +2547,7 @@ INLINE int_128 int_128_mad(const uint_64 a, const int_64 b, const uint_64 c)
 		"add.cc.u64 %0, %0, %2;\n\t"
 		"addc.s64 %1, %1, 0;\n\t"
 		"}"
-		: "=l" (r.l), "=l" (r.h)
+		: "+l" (r.l), "+l" (r.h)
 		: "l" (c));
 #else
 	r.l += c; r.h += (r.l < c) ? 1: 0;

@@ -2414,7 +2414,7 @@ INLINE void _udiv64(uint_64 * const q, uint_64 * const r, const uint_64 u1, cons
 		"add.cc.u64 %0, %0, %2;\n\t"
 		"addc.u64 %1, %1, %3;\n\t"
 		"}"
-		: "+l" (q0), "+r" (q1)
+		: "+l" (q0), "+l" (q1)
 		: "l" (u0), "l" (u1));
 #else
 	q0 += u0; q1 += u1 + ((q0 < u0) ? 1 : 0);

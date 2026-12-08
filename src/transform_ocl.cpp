@@ -50,14 +50,14 @@ inline void get_best_param_set(const uint32_t b, const uint32_t m, size_t & prm_
 		{
 			const int ln = int(m) - ls;
 			const uint_32 base_max = get_base_max(m, 1u << ls, p_2);
-			std::cout << K << ", " << (1u << ls) << ", " << base_max;
+			// std::cout << K << ", " << (1u << ls) << ", " << base_max;
 			if (base_max >= b)
 			{
-				const uint64_t c = K * uint64_t(1u << ln) * uint64_t(ln);	// TODO add CRT complexity
+				const uint64_t c = (K * uint64_t(ln) + K * K) * uint64_t(1u << ln);	// TODO weight NTT/CRT complexity
 				if (c < c_min) { c_min = c; K_min = K; ls_min = ls; }
-				std::cout << ", " << c;
+				// std::cout << ", " << c;
 			}
-			std::cout << std::endl;
+			// std::cout << std::endl;
 		}
 	}
 
@@ -89,15 +89,14 @@ transform * transform::create_ocl(const uint32_t b, const uint32_t m, const bool
 	// }
 	// exit(0);
 
-	// const int ls = 1;
-	// const size_t prm_count = 4, pck_factor = 1u << ls;
-	// const int ln = int(m) - ls;
+	// const int lpck_factor = 1;
+	// const size_t prm_count = 3;
 
 	// double p_2 = double(Mod::P[0]) / 2; for (size_t K = 2, K_max = prm_count; K <= K_max; ++K) p_2 *= double(Mod::P[K - 1]);
 	// std::cout << prm_count << ", " << pck_factor << ": " << get_base_max(m, pck_factor, p_2) << std::endl;
 
 	size_t prm_count; int lpck_factor; get_best_param_set(b, m, prm_count, lpck_factor);
-	std::cout << prm_count << ", " << (1u << lpck_factor) << ": " << std::endl;
+	// std::cout << prm_count << ", " << (1u << lpck_factor) << ": " << std::endl;
 
 	const size_t pck_factor = 1u << lpck_factor;
 	const int ln = int(m) - lpck_factor;
@@ -115,6 +114,14 @@ transform * transform::create_ocl(const uint32_t b, const uint32_t m, const bool
 	else if (ln == 13) p_transform = new transformGPU<13>(b, m, prm_count, pck_factor, isBoinc, device, num_regs, boinc_platform_id, boinc_device_id, verbose);
 	else if (ln == 14) p_transform = new transformGPU<14>(b, m, prm_count, pck_factor, isBoinc, device, num_regs, boinc_platform_id, boinc_device_id, verbose);
 	else if (ln == 15) p_transform = new transformGPU<15>(b, m, prm_count, pck_factor, isBoinc, device, num_regs, boinc_platform_id, boinc_device_id, verbose);
+	else if (ln == 16) p_transform = new transformGPU<16>(b, m, prm_count, pck_factor, isBoinc, device, num_regs, boinc_platform_id, boinc_device_id, verbose);
+	else if (ln == 17) p_transform = new transformGPU<17>(b, m, prm_count, pck_factor, isBoinc, device, num_regs, boinc_platform_id, boinc_device_id, verbose);
+	else if (ln == 18) p_transform = new transformGPU<18>(b, m, prm_count, pck_factor, isBoinc, device, num_regs, boinc_platform_id, boinc_device_id, verbose);
+	else if (ln == 19) p_transform = new transformGPU<19>(b, m, prm_count, pck_factor, isBoinc, device, num_regs, boinc_platform_id, boinc_device_id, verbose);
+	else if (ln == 20) p_transform = new transformGPU<20>(b, m, prm_count, pck_factor, isBoinc, device, num_regs, boinc_platform_id, boinc_device_id, verbose);
+	else if (ln == 21) p_transform = new transformGPU<21>(b, m, prm_count, pck_factor, isBoinc, device, num_regs, boinc_platform_id, boinc_device_id, verbose);
+	else if (ln == 22) p_transform = new transformGPU<22>(b, m, prm_count, pck_factor, isBoinc, device, num_regs, boinc_platform_id, boinc_device_id, verbose);
+	else if (ln == 23) p_transform = new transformGPU<23>(b, m, prm_count, pck_factor, isBoinc, device, num_regs, boinc_platform_id, boinc_device_id, verbose);
 	return p_transform;
 
 #else

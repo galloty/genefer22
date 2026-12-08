@@ -2408,8 +2408,17 @@ INLINE void _udiv32(uint_32 * const q, uint_32 * const r, const uint_32 u1, cons
 // Niels Moller and Torbjorn Granlund, Improved division by invariant integers, Algorithm 4
 INLINE void _udiv64(uint_64 * const q, uint_64 * const r, const uint_64 u1, const uint_64 u0, const uint_64 d, const uint_64 v)
 {
-	uint_64 q0 = u1 * v, q1 = mul_hi(u1, v);
-	q0 += u0; q1 += u1 + ((q0 < u0) ? 1 : 0) + 1;
+	uint_64 q0 = u1 * v, q1 = mad_hi(u1, v, (uint_64)(1));
+#if defined(PTX_ASM)
+	asm ("{\n\t"
+		"add.cc.u64 %0, %0, %2;\n\t"
+		"addc.u64 %1, %1, %3;\n\t"
+		"}"
+		: "+l" (q0), "+r" (q1)
+		: "l" (u0), "l" (u1));
+#else
+	q0 += u0; q1 += u1 + ((q0 < u0) ? 1 : 0);
+#endif
 
 	uint_64 t = u0 - q1 * d;
 	if (t > q0) { t += d; q1 -= 1; }
@@ -2815,9 +2824,9 @@ INLINE int_64 big_div_rem64(big_type * const x, const uint_64 ds, const uint_64 
 	return is_neg ? -(int_64)(r) : (int_64)(r);
 }
 
-INLINE uint_32 _big_div_rem32u(big_type * const x, const uint_32 ds, const uint_32 dinv, const int shift)
+/*INLINE uint_32 _big_div_rem32u(big_type * const x, const uint_32 ds, const uint_32 dinv, const int shift)
 {
-	uint_32 nh = (uint_32)(x->h >> 32), nl = (uint_32)(x->h);
+	uint_32 nh = (uint_32)((uint_64)(x->h) >> 32), nl = (uint_32)(x->h);
 	uint_32 r = nh >> (32 - shift);
 	const uint_32 nshift = (nh << shift) | (nl >> (32 - shift));
 	uint_32 h; _udiv32(&h, &r, r, nshift, ds, dinv);
@@ -2841,18 +2850,19 @@ INLINE uint_32 _big_div_rem32u(big_type * const x, const uint_32 ds, const uint_
 	return r >> shift;
 }
 
-INLINE int_64 big_div_rem32x2(big_type * const x, const uint_32 d, const uint_32 ds, const uint_32 dinv, const int shift)
+INLINE int_64 big_div_rem32x2(big_type * const x, const uint_32 ds, const uint_32 dinv, const int shift)
 {
 	const bool is_neg = (x->h < 0);
 	if (is_neg) (*x) = big_neg(*x);
 
 	const uint_32 r_l = _big_div_rem32u(x, ds, dinv, shift);
 	const uint_32 r_h = _big_div_rem32u(x, ds, dinv, shift);
-	const int_64 r = r_h * (int_64)(d) + r_l;
+	const uint_32 d = ds >> shift;
+	const uint_64 r = r_h * (uint_64)(d) + r_l;
 
 	if (is_neg) (*x) = big_neg(*x);
-	return is_neg ? -r : r;
-}
+	return is_neg ? -(int_64)(r) : (int_64)(r);
+}*/
 
 #endif
 
@@ -3083,11 +3093,12 @@ INLINE pck_type extract_shift(big_type * const f, const ulong4 base_const)
 	pck_type r; r.r[0] = big_div_rem64(f, base2_64, base2_inv_64, base2_shl_64);
 	return r;
 
-	// const int base_shl_32 = (int)(base_const.s2 >> 32);
-	// const uint_32 base_32 = (uint_32)(base_const.s3), base_inv_32 = (uint_32)(base_const.s3 >> 32);
+	/* two 32-bit divisions are slower
+	const int base_shl_32 = (int)(base_const.s2 >> 32);
+	const uint_32 base_32 = (uint_32)(base_const.s3), base_inv_32 = (uint_32)(base_const.s3 >> 32);
 
-	// pck_type r; r.r[0] = big_div_rem32x2(f, base_32 >> base_shl_32, base_32, base_inv_32, base_shl_32); 
-	// return r;
+	pck_type r; r.r[0] = big_div_rem32x2(f, base_32, base_inv_32, base_shl_32); 
+	return r;*/
 }
 
 INLINE RNS_K extract_encode(big_type * const f, const ulong4 base_const, const __global uint * restrict const base2_vec)

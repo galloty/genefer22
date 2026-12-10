@@ -297,14 +297,7 @@ static const char * const src_ocl_kernel = \
 "}\n" \
 "\n" \
 "INLINE RNS_K NORM_K() { CNORM; RNS_K r; for (sz_t k = 0; k < PRM_COUNT; ++k) r.r[k] = c_norm[k]; return r; }\n" \
-"INLINE RNS_K BASE2_K(const __global uint * restrict const base2_vec) { RNS_K r; for (sz_t k = 0; k < PRM_COUNT; ++k) r.r[k] = base2_vec[k]; return r; }\n" \
 "INLINE RNS_K TWO31_K() { CTWO31; RNS_K r; for (sz_t k = 0; k < PRM_COUNT; ++k) r.r[k] = c_two31[k]; return r; }\n" \
-"\n" \
-"#if (PCK_FACTOR == 1)\n" \
-"typedef struct { int_32 r; } pck_type;\n" \
-"#else\n" \
-"typedef struct { int_64 r[PCK_FACTOR / 2]; } pck_type;\n" \
-"#endif\n" \
 "\n" \
 "// --- I/O ---\n" \
 "\n" \
@@ -327,41 +320,6 @@ static const char * const src_ocl_kernel = \
 "\n" \
 "INLINE RNS_K loadRNS_K(__global const ZP * restrict const x) { RNS_K r; for (sz_t k = 0; k < PRM_COUNT; ++k) r.r[k] = x[k * N_SZ]; return r; }\n" \
 "INLINE void storeRNS_K(__global ZP * restrict const x, const RNS_K r) { for (sz_t k = 0; k < PRM_COUNT; ++k) x[k * N_SZ] = r.r[k]; }\n" \
-"\n" \
-"#if (PCK_FACTOR == 1)\n" \
-"\n" \
-"INLINE void storeRNS_K_pck(__global ZP * restrict const x, const pck_type r) { x[0 * N_SZ] = r.r; }\n" \
-"\n" \
-"INLINE void loadRNS_K_pck4(pck_type y[4], __global const ZP * restrict const x)\n" \
-"{\n" \
-"	const ZP4 x4 = load4g(x, 0 * N_SZ / 4);\n" \
-"	y[0].r = x4.s0; y[1].r = x4.s1; y[2].r = x4.s2; y[3].r = x4.s3;\n" \
-"}\n" \
-"\n" \
-"#else\n" \
-"\n" \
-"INLINE void storeRNS_K_pck(__global ZP * restrict const x, const pck_type r)\n" \
-"{\n" \
-"	for (sz_t l = 0; l < PCK_FACTOR / 2; ++l)\n" \
-"	{\n" \
-"		x[(2 * l + 0) * N_SZ] = (ZP)(r.r[l]);\n" \
-"		x[(2 * l + 1) * N_SZ] = (ZP)(r.r[l] >> 32);\n" \
-"	}\n" \
-"}\n" \
-"\n" \
-"INLINE void loadRNS_K_pck4(pck_type y[4], __global const ZP * restrict const x)\n" \
-"{\n" \
-"	ZP4 x4[PCK_FACTOR]; for (sz_t l = 0; l < PCK_FACTOR; ++l) x4[l] = load4g(x, l * N_SZ / 4);\n" \
-"	for (sz_t l = 0; l < PCK_FACTOR / 2; ++l)\n" \
-"	{\n" \
-"		y[0].r[l] = x4[2 * l + 0].s0 | ((int_64)(x4[2 * l + 1].s0) << 32);\n" \
-"		y[1].r[l] = x4[2 * l + 0].s1 | ((int_64)(x4[2 * l + 1].s1) << 32);\n" \
-"		y[2].r[l] = x4[2 * l + 0].s2 | ((int_64)(x4[2 * l + 1].s2) << 32);\n" \
-"		y[3].r[l] = x4[2 * l + 0].s3 | ((int_64)(x4[2 * l + 1].s3) << 32);\n" \
-"	}\n" \
-"}\n" \
-"\n" \
-"#endif\n" \
 "\n" \
 "// --- transform/macro ---\n" \
 "\n" \
@@ -2420,8 +2378,17 @@ static const char * const src_ocl_kernel = \
 "// Niels Moller and Torbjorn Granlund, Improved division by invariant integers, Algorithm 4\n" \
 "INLINE void _udiv64(uint_64 * const q, uint_64 * const r, const uint_64 u1, const uint_64 u0, const uint_64 d, const uint_64 v)\n" \
 "{\n" \
-"	uint_64 q0 = u1 * v, q1 = mul_hi(u1, v);\n" \
-"	q0 += u0; q1 += u1 + ((q0 < u0) ? 1 : 0) + 1;\n" \
+"	uint_64 q0 = u1 * v, q1 = mad_hi(u1, v, (uint_64)(1));\n" \
+"#if defined(PTX_ASM)\n" \
+"	asm (\"{\\n\\t\"\n" \
+"		\"add.cc.u64 %0, %0, %2;\\n\\t\"\n" \
+"		\"addc.u64 %1, %1, %3;\\n\\t\"\n" \
+"		\"}\"\n" \
+"		: \"+l\" (q0), \"+l\" (q1)\n" \
+"		: \"l\" (u0), \"l\" (u1));\n" \
+"#else\n" \
+"	q0 += u0; q1 += u1 + ((q0 < u0) ? 1 : 0);\n" \
+"#endif\n" \
 "\n" \
 "	uint_64 t = u0 - q1 * d;\n" \
 "	if (t > q0) { t += d; q1 -= 1; }\n" \
@@ -2451,6 +2418,149 @@ static const char * const src_ocl_kernel = \
 "	return is_neg ? -(int_32)(ru) : (int_32)(ru);\n" \
 "}\n" \
 "\n" \
+"#if (PRM_COUNT >= 4)\n" \
+"\n" \
+"typedef struct { uint_64 l; uint_64 h; } uint_128;\n" \
+"\n" \
+"INLINE uint_128 uint_128_add(const uint_128 x, const uint_128 y, bool * const carry)\n" \
+"{\n" \
+"	uint_128 r;\n" \
+"	r.l = x.l + y.l;\n" \
+"	(*carry) = (r.l < y.l);\n" \
+"	r.h = _addcc(x.h, y.h, carry);\n" \
+"	return r;\n" \
+"}\n" \
+"\n" \
+"INLINE uint_128 uint_128_mul(const uint_64 a, const uint_64 b) { uint_128 r; r.l = a * b; r.h = mul_hi(a, b); return r; }\n" \
+"\n" \
+"INLINE uint_128 uint_128_mad(const uint_64 a, const uint_64 b, const uint_64 c)\n" \
+"{\n" \
+"	uint_128 r = uint_128_mul(a, b);\n" \
+"	r.l += c; r.h += (r.l < c) ? 1: 0;	// TODO PTX_ASM\n" \
+"	return r;\n" \
+"}\n" \
+"\n" \
+"typedef struct { uint_64 l; int_64 h; } int_128;\n" \
+"\n" \
+"INLINE int_128 int_128_add_u64(const int_128 x, const uint_64 y)\n" \
+"{\n" \
+"	int_128 r; \n" \
+"#if defined(PTX_ASM)\n" \
+"	asm (\"{\\n\\t\"\n" \
+"		\"add.cc.u64 %0, %2, %4;\\n\\t\"\n" \
+"		\"addc.s64 %1, %3, 0;\\n\\t\"\n" \
+"		\"}\"\n" \
+"		: \"=l\" (r.l), \"=l\" (r.h)\n" \
+"		: \"l\" (x.l), \"l\" (x.h),\n" \
+"		  \"l\" (y));\n" \
+"#else\n" \
+"	r.l = x.l + y; r.h = x.h + ((r.l < y) ? 1: 0);\n" \
+"#endif\n" \
+"	return r;\n" \
+"}\n" \
+"\n" \
+"INLINE int_128 int_128_add_i64(const int_128 x, const int_64 y)\n" \
+"{\n" \
+"	const uint_64 l = (uint_64)(y); const int_64 h = (y < 0) ? -1 : 0;\n" \
+"	int_128 r; r.l = x.l + l; r.h = x.h + h + ((r.l < l) ? 1: 0);\n" \
+"	return r;\n" \
+"}\n" \
+"\n" \
+"INLINE int_128 int_128_mul(const uint_64 a, const int_64 b)\n" \
+"{\n" \
+"	const uint_32 al = (uint_32)(a), ah = (uint_32)(a >> 32);\n" \
+"	const uint_32 bl = (uint_32)(b); const int_32 bh = (int_32)(b >> 32);\n" \
+"\n" \
+"	const uint_64 s00 = al * (uint_64)(bl);\n" \
+"	const uint_64 s10 = ah * (uint_64)(bl) + (uint_32)(s00 >> 32);\n" \
+"	const int_64 s01 = al * (int_64)(bh) + (uint_32)(s10);\n" \
+"	const int_64 s11 = ah * (int_64)(bh) + (uint_32)(s10 >> 32) + (int_32)(s01 >> 32);\n" \
+"\n" \
+"	int_128 r; r.l = (uint_64)(s01 << 32) | (uint_32)(s00); r.h = s11;\n" \
+"	return r;\n" \
+"}\n" \
+"\n" \
+"INLINE int_128 int_128_madu(const uint_64 a, const int_64 b, const uint_64 c)\n" \
+"{\n" \
+"	const int_128 r = int_128_mul(a, b);\n" \
+"	return int_128_add_u64(r, c);\n" \
+"}\n" \
+"\n" \
+"INLINE int_128 int_128_madi(const uint_64 a, const int_64 b, const int_64 c)\n" \
+"{\n" \
+"	const int_128 r = int_128_mul(a, b);\n" \
+"	return int_128_add_i64(r, c);\n" \
+"}\n" \
+"\n" \
+"#endif\n" \
+"\n" \
+"#if (PRM_COUNT >= 8)\n" \
+"\n" \
+"typedef struct { uint_128 l; int_128 h; } int_256;\n" \
+"\n" \
+"INLINE int_256 int_256_mad(const uint_128 a, const int_128 b, const uint_128 c)\n" \
+"{\n" \
+"	const uint_128 s00 = uint_128_mul(a.l, b.l);\n" \
+"	const uint_128 s10 = uint_128_mad(a.h, b.l, s00.h);\n" \
+"	const int_128 s01 = int_128_madu(a.l, b.h, s10.l);\n" \
+"	const int_128 s11 = int_128_add_i64(int_128_madu(a.h, b.h, s10.h), s01.h);\n" \
+"\n" \
+"	int_256 r; r.l.l = s00.l; r.l.h = s01.l; r.h = s11;\n" \
+"	bool carry;	// TODO PTX_ASM\n" \
+"	r.l = uint_128_add(r.l, c, &carry); r.h = int_128_add_i64(r.h, carry ? 1 : 0);\n" \
+"	return r;\n" \
+"}\n" \
+"\n" \
+"#endif\n" \
+"\n" \
+"#if (PCK_FACTOR == 1)\n" \
+"\n" \
+"typedef int_32 pck_type;\n" \
+"\n" \
+"INLINE void storeRNS_K_pck(__global ZP * restrict const x, const pck_type r) { x[0 * N_SZ] = r; }\n" \
+"\n" \
+"INLINE void loadRNS_K_pck4(pck_type y[4], __global const ZP * restrict const x)\n" \
+"{\n" \
+"	const ZP4 x4 = load4g(x, 0 * N_SZ / 4);\n" \
+"	y[0] = x4.s0; y[1] = x4.s1; y[2] = x4.s2; y[3] = x4.s3;\n" \
+"}\n" \
+"\n" \
+"#elif (PCK_FACTOR == 2)\n" \
+"\n" \
+"typedef int_64 pck_type;\n" \
+"\n" \
+"INLINE void storeRNS_K_pck(__global ZP * restrict const x, const pck_type r) { x[0 * N_SZ] = (ZP)(r); x[1 * N_SZ] = (ZP)(r >> 32); }\n" \
+"\n" \
+"INLINE void loadRNS_K_pck4(pck_type y[4], __global const ZP * restrict const x)\n" \
+"{\n" \
+"	ZP4 x4[PCK_FACTOR]; for (sz_t l = 0; l < PCK_FACTOR; ++l) x4[l] = load4g(x, l * N_SZ / 4);\n" \
+"	y[0] = x4[0].s0 | ((int_64)(x4[1].s0) << 32);\n" \
+"	y[1] = x4[0].s1 | ((int_64)(x4[1].s1) << 32);\n" \
+"	y[2] = x4[0].s2 | ((int_64)(x4[1].s2) << 32);\n" \
+"	y[3] = x4[0].s3 | ((int_64)(x4[1].s3) << 32);\n" \
+"}\n" \
+"\n" \
+"#elif (PCK_FACTOR == 4)\n" \
+"\n" \
+"typedef int_128 pck_type;\n" \
+"\n" \
+"INLINE void storeRNS_K_pck(__global ZP * restrict const x, const pck_type r)\n" \
+"{\n" \
+"	x[0 * N_SZ] = (ZP)(r.l); x[1 * N_SZ] = (ZP)(r.l >> 32);\n" \
+"	x[2 * N_SZ] = (ZP)(r.h); x[3 * N_SZ] = (ZP)(r.h >> 32);\n" \
+"}\n" \
+"\n" \
+"INLINE void loadRNS_K_pck4(pck_type y[4], __global const ZP * restrict const x)\n" \
+"{\n" \
+"	ZP4 x4[PCK_FACTOR]; for (sz_t l = 0; l < PCK_FACTOR; ++l) x4[l] = load4g(x, l * N_SZ / 4);\n" \
+"	y[0].l = x4[0].s0 | ((int_64)(x4[1].s0) << 32); y[0].h = x4[2].s0 | ((int_64)(x4[3].s0) << 32);\n" \
+"	y[1].l = x4[0].s1 | ((int_64)(x4[1].s1) << 32); y[1].h = x4[2].s1 | ((int_64)(x4[3].s1) << 32);\n" \
+"	y[2].l = x4[0].s2 | ((int_64)(x4[1].s2) << 32); y[2].h = x4[2].s2 | ((int_64)(x4[3].s2) << 32);\n" \
+"	y[3].l = x4[0].s3 | ((int_64)(x4[1].s3) << 32); y[3].h = x4[2].s3 | ((int_64)(x4[3].s3) << 32);\n" \
+"}\n" \
+"\n" \
+"#endif\n" \
+"\n" \
 "#if (PRM_COUNT == 2)\n" \
 "\n" \
 "typedef struct { int_64 l[1]; } big_type;		// 64-bit, size = PRM_COUNT * 32 > LN + 2 * LBASE\n" \
@@ -2460,7 +2570,7 @@ static const char * const src_ocl_kernel = \
 "INLINE big_type big_sub(const big_type x, const big_type y) { big_type r; r.l[0] = x.l[0] - y.l[0]; return r; }\n" \
 "INLINE big_type big_neg(const big_type x) { big_type r; r.l[0] = -x.l[0]; return r; }\n" \
 "INLINE big_type big_inc(const big_type x) { big_type r; r.l[0] = x.l[0] + 1; return r; }\n" \
-"INLINE big_type big_add_pck(const big_type x, const pck_type y) { big_type r; r.l[0] = x.l[0] + y.r; return r; }	// PCK_FACTOR = 1\n" \
+"INLINE big_type big_add_pck(const big_type x, const pck_type y, const ulong4 base_const) { big_type r; r.l[0] = x.l[0] + y; return r; }	// PCK_FACTOR = 1\n" \
 "INLINE big_type big_mul_u32(const big_type x, const uint_32 y) { big_type r; r.l[0] = x.l[0] * (int_64)(y); return r; }\n" \
 "INLINE int_32 big_div_rem32_2(big_type * const x, const uint_32 ds, const uint_32 dinv, const int shift) { return _divrem64_32(&(x->l[0]), ds, dinv, shift); }\n" \
 "\n" \
@@ -2491,66 +2601,36 @@ static const char * const src_ocl_kernel = \
 "\n" \
 "#endif\n" \
 "\n" \
-"#if (PRM_COUNT > 2)\n" \
+"#if (PRM_COUNT >= 3)\n" \
 "\n" \
-"typedef struct { uint_64 l; uint_64 h; } uint_128;\n" \
+"typedef struct { uint_64 l; int_32 h; } int_96;\n" \
 "\n" \
-"INLINE uint_128 uint_128_add(const uint_128 x, const uint_128 y, bool * const carry)\n" \
+"INLINE int_96 int_96_mad(const int_64 a, const uint_32 b, const uint_32 c)\n" \
 "{\n" \
-"	uint_128 r;\n" \
-"	r.l = x.l + y.l;\n" \
-"	(*carry) = (r.l < y.l);\n" \
-"	r.h = _addcc(x.h, y.h, carry);\n" \
-"	return r;\n" \
-"}\n" \
+"	const uint_32 al = (uint_32)(a); const int_32 ah = (int_32)(a >> 32);\n" \
 "\n" \
-"INLINE uint_128 uint_128_mul(const uint_64 a, const uint_64 b) { uint_128 r; r.l = a * b; r.h = mul_hi(a, b); return r; }\n" \
+"	const uint_64 s00 = al * (uint_64)(b);\n" \
+"	const int_64 s10 = ah * (int_64)(b) + (uint_32)(s00 >> 32);\n" \
 "\n" \
-"INLINE uint_128 uint_128_mad(const uint_64 a, const uint_64 b, const uint_64 c)\n" \
-"{\n" \
-"	uint_128 r = uint_128_mul(a, b);\n" \
+"	int_96 r; r.l = (uint_64)(s10 << 32) | (uint_32)(s00); r.h = (int_32)(s10 >> 32);\n" \
+"\n" \
+"#if defined(PTX_ASM)\n" \
+"	const uint_64 c64 = c;\n" \
+"	asm (\"{\\n\\t\"\n" \
+"		\"add.cc.u64 %0, %0, %2;\\n\\t\"\n" \
+"		\"addc.s32 %1, %1, 0;\\n\\t\"\n" \
+"		\"}\"\n" \
+"		: \"+l\" (r.l), \"+r\" (r.h)\n" \
+"		: \"l\" (c64));\n" \
+"#else\n" \
 "	r.l += c; r.h += (r.l < c) ? 1: 0;\n" \
+"#endif\n" \
 "	return r;\n" \
 "}\n" \
 "\n" \
-"typedef struct { uint_64 l; int_64 h; } int_128;\n" \
+"#endif\n" \
 "\n" \
-"INLINE int_128 int_128_mad(const uint_64 a, const int_64 b, const uint_64 c)\n" \
-"{\n" \
-"	const uint_32 al = (uint_32)(a), ah = (uint_32)(a >> 32);\n" \
-"	const uint_32 bl = (uint_32)(b); const int_32 bh = (int_32)(b >> 32);\n" \
-"\n" \
-"	const uint_64 s00 = al * (uint_64)(bl);\n" \
-"	const uint_64 s10 = ah * (uint_64)(bl) + (uint_32)(s00 >> 32);\n" \
-"	const int_64 s01 = al * (int_64)(bh) + (uint_32)(s10);\n" \
-"	const int_64 s11 = ah * (int_64)(bh) + (uint_32)(s10 >> 32) + (int_32)(s01 >> 32);\n" \
-"\n" \
-"	int_128 r; r.l = (uint_64)(s01 << 32) | (uint_32)(s00); r.h = s11;\n" \
-"	r.l += c; r.h += (r.l < c) ? 1: 0;\n" \
-"	return r;\n" \
-"}\n" \
-"\n" \
-"INLINE int_128 int_128_add_i64(const int_128 x, const int_64 y)\n" \
-"{\n" \
-"	const uint_64 l = (uint_64)(y); const int_64 h = (y < 0) ? -1 : 0;\n" \
-"	int_128 r; r.l = x.l + l; r.h = x.h + h + ((r.l < l) ? 1: 0);\n" \
-"	return r;\n" \
-"}\n" \
-"\n" \
-"typedef struct { uint_128 l; int_128 h; } int_256;\n" \
-"\n" \
-"INLINE int_256 int_256_mad(const uint_128 a, const int_128 b, const uint_128 c)\n" \
-"{\n" \
-"	const uint_128 s00 = uint_128_mul(a.l, b.l);\n" \
-"	const uint_128 s10 = uint_128_mad(a.h, b.l, s00.h);\n" \
-"	const int_128 s01 = int_128_mad(a.l, b.h, s10.l);\n" \
-"	const int_128 s11 = int_128_add_i64(int_128_mad(a.h, b.h, s10.h), s01.h);\n" \
-"\n" \
-"	int_256 r; r.l.l = s00.l; r.l.h = s01.l; r.h = s11;\n" \
-"	bool carry;\n" \
-"	r.l = uint_128_add(r.l, c, &carry); r.h = int_128_add_i64(r.h, carry ? 1 : 0);\n" \
-"	return r;\n" \
-"}\n" \
+"#if (PRM_COUNT >= 3)\n" \
 "\n" \
 "typedef struct { uint_64 l[BIG_LSIZE]; HTYPE h; } big_type;\n" \
 "\n" \
@@ -2567,6 +2647,19 @@ static const char * const src_ocl_kernel = \
 "	big_type r; r.l[0] = (uint_64)(x);\n" \
 "	for (sz_t i = 1; i < BIG_LSIZE; ++i) r.l[i] = (uint_64)((x < 0) ? -1 : 0);\n" \
 "	r.h = (HTYPE)((x < 0) ? -1 : 0);\n" \
+"	return r;\n" \
+"}\n" \
+"\n" \
+"INLINE big_type big_set_i96(const int_96 x)\n" \
+"{\n" \
+"	big_type r; r.l[0] = x.l;\n" \
+"	if (BIG_LSIZE == 1) r.h = x.h;\n" \
+"	else\n" \
+"	{\n" \
+"		r.l[1] = (uint_64)(int_64)(x.h);\n" \
+"		for (sz_t i = 2; i < BIG_LSIZE; ++i) r.l[i] = (uint_64)((x.h < 0) ? -1 : 0);\n" \
+"		r.h = (HTYPE)((x.h < 0) ? -1 : 0);\n" \
+"	}\n" \
 "	return r;\n" \
 "}\n" \
 "\n" \
@@ -2727,16 +2820,15 @@ static const char * const src_ocl_kernel = \
 "INLINE int_32 big_div_rem32_3(big_type * const x, const uint_32 ds, const uint_32 dinv, const int shift)\n" \
 "{\n" \
 "	const bool is_neg = (x->h < 0);\n" \
-"	const big_type u = is_neg ? big_neg(*x) : (*x);\n" \
+"	if (is_neg) (*x) = big_neg(*x);\n" \
 "\n" \
-"	const uint_32 n2 = (uint_32)(u.h), n1 = (uint_32)(u.l[0] >> 32), n0 = (uint_32)(u.l[0]);\n" \
-"	uint_32 q2, q1, q0;\n" \
+"	const uint_32 n2 = (uint_32)(x->h), n1 = (uint_32)(x->l[0] >> 32), n0 = (uint_32)(x->l[0]);\n" \
 "	uint_32 r = n2 >> (32 - shift);\n" \
 "	const uint_32 nshift12 = (n2 << shift) | (n1 >> (32 - shift));\n" \
-"	_udiv32(&q2, &r, r, nshift12, ds, dinv);\n" \
+"	uint_32 q2; _udiv32(&q2, &r, r, nshift12, ds, dinv);\n" \
 "	const uint_32 nshift01 = (n1 << shift) | (n0 >> (32 - shift));\n" \
-"	_udiv32(&q1, &r, r, nshift01, ds, dinv);\n" \
-"	_udiv32(&q0, &r, r, n0 << shift, ds, dinv);\n" \
+"	uint_32 q1; _udiv32(&q1, &r, r, nshift01, ds, dinv);\n" \
+"	uint_32 q0; _udiv32(&q0, &r, r, n0 << shift, ds, dinv);\n" \
 "	r >>= shift;\n" \
 "\n" \
 "	x->h = (int_32)(q2); x->l[0] = q0 | ((uint_64)(q1) << 32);\n" \
@@ -2750,16 +2842,16 @@ static const char * const src_ocl_kernel = \
 "INLINE int_64 big_div_rem64(big_type * const x, const uint_64 ds, const uint_64 dinv, const int shift)\n" \
 "{\n" \
 "	const bool is_neg = (x->h < 0);\n" \
-"	big_type xu = is_neg ? big_neg(*x) : (*x);\n" \
+"	if (is_neg) (*x) = big_neg(*x);\n" \
 "\n" \
-"	uint_64 nh = (uint_64)(xu.h), nl = xu.l[BIG_LSIZE - 1];\n" \
+"	uint_64 nh = (uint_64)(x->h), nl = x->l[BIG_LSIZE - 1];\n" \
 "	uint_64 r = nh >> (64 - shift);\n" \
 "	const uint_64 nshift = (nh << shift) | (nl >> (64 - shift));\n" \
 "	uint_64 h; _udiv64(&h, &r, r, nshift, ds, dinv); x->h = (int_64)(h);\n" \
 "\n" \
 "	for (size_t i = 1; i < BIG_LSIZE; ++i)\n" \
 "	{\n" \
-"		nh = nl; nl = xu.l[BIG_LSIZE - 1 - i];\n" \
+"		nh = nl; nl = x->l[BIG_LSIZE - 1 - i];\n" \
 "		const uint_64 nshift = (nh << shift) | (nl >> (64 - shift));\n" \
 "		_udiv64(&(x->l[BIG_LSIZE - i]), &r, r, nshift, ds, dinv);\n" \
 "	}\n" \
@@ -2770,29 +2862,55 @@ static const char * const src_ocl_kernel = \
 "	return is_neg ? -(int_64)(r) : (int_64)(r);\n" \
 "}\n" \
 "\n" \
+"/*INLINE uint_32 _big_div_rem32u(big_type * const x, const uint_32 ds, const uint_32 dinv, const int shift)\n" \
+"{\n" \
+"	uint_32 nh = (uint_32)((uint_64)(x->h) >> 32), nl = (uint_32)(x->h);\n" \
+"	uint_32 r = nh >> (32 - shift);\n" \
+"	const uint_32 nshift = (nh << shift) | (nl >> (32 - shift));\n" \
+"	uint_32 h; _udiv32(&h, &r, r, nshift, ds, dinv);\n" \
+"\n" \
+"	for (sz_t i = 0; i < BIG_LSIZE; ++i)\n" \
+"	{\n" \
+"		nh = nl; nl = (uint_32)(x->l[BIG_LSIZE - 1 - i] >> 32);\n" \
+"		const uint_32 nshift_h = (nh << shift) | (nl >> (32 - shift));\n" \
+"		uint_32 l; _udiv32(&l, &r, r, nshift_h, ds, dinv);\n" \
+"\n" \
+"		const uint_64 hl = ((uint_64)(h) << 32) | l;\n" \
+"		if (i == 0) x->h = (HTYPE)(hl); else x->l[BIG_LSIZE - i] = hl;\n" \
+"\n" \
+"		nh = nl; nl = (uint_32)(x->l[BIG_LSIZE - 1 - i]);\n" \
+"		const uint_32 nshift_l = (nh << shift) | (nl >> (32 - shift));\n" \
+"		_udiv32(&h, &r, r, nshift_l, ds, dinv);\n" \
+"	}\n" \
+"	uint_32 l; _udiv32(&l, &r, r, nl << shift, ds, dinv);\n" \
+"	x->l[0] = ((uint_64)(h) << 32) | l;\n" \
+"\n" \
+"	return r >> shift;\n" \
+"}\n" \
+"\n" \
+"INLINE int_64 big_div_rem32x2(big_type * const x, const uint_32 ds, const uint_32 dinv, const int shift)\n" \
+"{\n" \
+"	const bool is_neg = (x->h < 0);\n" \
+"	if (is_neg) (*x) = big_neg(*x);\n" \
+"\n" \
+"	const uint_32 r_l = _big_div_rem32u(x, ds, dinv, shift);\n" \
+"	const uint_32 r_h = _big_div_rem32u(x, ds, dinv, shift);\n" \
+"	const uint_32 d = ds >> shift;\n" \
+"	const uint_64 r = r_h * (uint_64)(d) + r_l;\n" \
+"\n" \
+"	if (is_neg) (*x) = big_neg(*x);\n" \
+"	return is_neg ? -(int_64)(r) : (int_64)(r);\n" \
+"}*/\n" \
+"\n" \
 "#endif\n" \
 "\n" \
-"#if (PCK_FACTOR == 1)\n" \
+"#if (PCK_FACTOR <= 2)\n" \
 "\n" \
-"INLINE big_type big_add_pck(const big_type x, const pck_type y) { return big_add_i64(x, y.r); }\n" \
-"\n" \
-"#elif (PCK_FACTOR == 2)\n" \
-"\n" \
-"INLINE big_type big_add_pck(const big_type x, const pck_type y) { return big_add_i64(x, y.r[0]); }\n" \
+"INLINE big_type big_add_pck(const big_type x, const pck_type y, const ulong4 base_const) { return big_add_i64(x, y); }\n" \
 "\n" \
 "#elif (PCK_FACTOR == 4)\n" \
 "\n" \
-"INLINE big_type big_add_pck(const big_type x, const pck_type y)\n" \
-"{\n" \
-"	const uint_64 r01 = y.r[0] + ((uint_64)(BASE) * y.r[1]);\n" \
-"	const uint_64 r23 = y.r[2] + ((uint_64)(BASE) * y.r[3]);\n" \
-"	big_type t;\n" \
-"	// t.l[0] = (r23 << 2*LBASE) | r01;		// TODO\n" \
-"	// t.l[1] = r23 >> (64 - 2*LBASE);\n" \
-"	for (sz_t i = 2; i < BIG_LSIZE; ++i) t.l[i] = 0;\n" \
-"	t.h = 0;\n" \
-"	return big_add(x, t);\n" \
-"}\n" \
+"INLINE big_type big_add_pck(const big_type x, const pck_type y, const ulong4 base_const) { return big_add(x, big_set_i128(y)); }\n" \
 "\n" \
 "#endif\n" \
 "\n" \
@@ -2812,7 +2930,8 @@ static const char * const src_ocl_kernel = \
 "\n" \
 "	const ZP p2 = g_pq[2].s0;\n" \
 "	const int_64 i01 = (int_64)(p1) * i0 + u1;\n" \
-"	return big_add_u32(big_mul_u32(big_set_i64(i01), P2), u2);\n" \
+"	const int_96 i012 = int_96_mad(i01, P2, u2);\n" \
+"	return big_set_i96(i012);\n" \
 "}\n" \
 "\n" \
 "INLINE big_type getK_i(const RNS_K r) { return garner3(r.r[0], r.r[1], r.r[2]); }\n" \
@@ -2834,7 +2953,7 @@ static const char * const src_ocl_kernel = \
 "	const ZP p3 = g_pq[3].s0;\n" \
 "	const int_64 i01 = (int_64)(p1) * i0 + u1;\n" \
 "	const uint_64 u23 = (uint_64)(p3) * u2 + u3;\n" \
-"	const int_128 i0123 = int_128_mad(P2 * (uint_64)(P3), i01, u23);\n" \
+"	const int_128 i0123 = int_128_madu(P2 * (uint_64)(P3), i01, u23);\n" \
 "	return big_set_i128(i0123);\n" \
 "}\n" \
 "\n" \
@@ -2859,7 +2978,7 @@ static const char * const src_ocl_kernel = \
 "	const ZP p4 = g_pq[4].s0;\n" \
 "	const int_64 i01 = (int_64)(p1) * i0 + u1;\n" \
 "	const uint_64 u23 = (uint_64)(p3) * u2 + u3;\n" \
-"	const int_128 i0123 = int_128_mad(P2 * (uint_64)(P3), i01, u23);\n" \
+"	const int_128 i0123 = int_128_madu(P2 * (uint_64)(P3), i01, u23);\n" \
 "	return big_add_u32(big_mul_u32(big_set_i128(i0123), p4), u4);\n" \
 "}\n" \
 "\n" \
@@ -2886,7 +3005,7 @@ static const char * const src_ocl_kernel = \
 "	const ZP p5 = g_pq[5].s0;\n" \
 "	const int_64 i01 = (int_64)(p1) * i0 + u1;\n" \
 "	const uint_64 u23 = (uint_64)(p3) * u2 + u3, u45 = (uint_64)(p5) * u4 + u5;\n" \
-"	const int_128 i0123 = int_128_mad(P2 * (uint_64)(P3), i01, u23);\n" \
+"	const int_128 i0123 = int_128_madu(P2 * (uint_64)(P3), i01, u23);\n" \
 "	return big_add_u64(big_mul_u64(big_set_i128(i0123), P4 * (uint_64)(P5)), u45);\n" \
 "}\n" \
 "\n" \
@@ -2915,7 +3034,7 @@ static const char * const src_ocl_kernel = \
 "	const ZP p6 = g_pq[6].s0;\n" \
 "	const int_64 i01 = (int_64)(p1) * i0 + u1;\n" \
 "	const uint_64 u23 = (uint_64)(p3) * u2 + u3, u45 = (uint_64)(p5) * u4 + u5;\n" \
-"	const int_128 i0123 = int_128_mad(P2 * (uint_64)(P3), i01, u23);\n" \
+"	const int_128 i0123 = int_128_madu(P2 * (uint_64)(P3), i01, u23);\n" \
 "	const big_type i012345 = big_add_u64(big_mul_u64(big_set_i128(i0123), P4 * (uint_64)(P5)), u45);\n" \
 "	return big_add_u64(big_mul_u32(i012345, p6), u6);\n" \
 "}\n" \
@@ -2947,7 +3066,7 @@ static const char * const src_ocl_kernel = \
 "	const ZP p7 = g_pq[7].s0;\n" \
 "	const int_64 i01 = (int_64)(p1) * i0 + u1;\n" \
 "	const uint_64 u23 = (uint_64)(p3) * u2 + u3, u45 = (uint_64)(p5) * u4 + u5, u67 = (uint_64)(p7) * u6 + u7;\n" \
-"	const int_128 i0123 = int_128_mad(P2 * (uint_64)(P3), i01, u23);\n" \
+"	const int_128 i0123 = int_128_madu(P2 * (uint_64)(P3), i01, u23);\n" \
 "	const uint_128 u4567 = uint_128_mad(P6 * (uint_64)(P7), u45, u67);\n" \
 "	uint_128 P4567; P4567.l = P4567_LO; P4567.h = P4567_HI;\n" \
 "	const int_256 i01234567 = int_256_mad(P4567, i0123, u4567);\n" \
@@ -2958,7 +3077,6 @@ static const char * const src_ocl_kernel = \
 "\n" \
 "#endif\n" \
 "\n" \
-"INLINE RNS_K encode_b2(const RNS_K x, const int_32 r, const __global uint * restrict const base2_vec) { return addmodK(mulmodK(x, BASE2_K(base2_vec)), setK_i32(r)); }\n" \
 "INLINE RNS_K encode31(const RNS_K x, const uint_32 r) { return addmodK(mulmodK(x, TWO31_K()), setK_u32(r)); }\n" \
 "\n" \
 "#if (PCK_FACTOR == 1)\n" \
@@ -2968,24 +3086,26 @@ static const char * const src_ocl_kernel = \
 "	const int base_shl_32 = (int)(base_const.s2 >> 32);\n" \
 "	const uint_32 base_32 = (uint_32)(base_const.s3), base_inv_32 = (uint_32)(base_const.s3 >> 32);\n" \
 "\n" \
-"	pck_type r;\n" \
 "#if (PRM_COUNT == 2)\n" \
-"	r.r = big_div_rem32_2(f, base_32, base_inv_32, base_shl_32);\n" \
+"	return (pck_type)(big_div_rem32_2(f, base_32, base_inv_32, base_shl_32));\n" \
 "#else\n" \
-"	r.r = big_div_rem32_3(f, base_32, base_inv_32, base_shl_32);\n" \
+"	return (pck_type)(big_div_rem32_3(f, base_32, base_inv_32, base_shl_32));\n" \
 "#endif\n" \
-"	return r;\n" \
 "}\n" \
 "\n" \
-"INLINE RNS_K extract_encode(big_type * const f, const ulong4 base_const, const __global uint * restrict const base2_vec)\n" \
+"INLINE RNS_K encode(const pck_type r)\n" \
 "{\n" \
-"	const pck_type r = extract_shift(f, base_const);\n" \
-"	return setK_i32(r.r);\n" \
+"	return setK_i32((int_32)(r));\n" \
 "}\n" \
 "\n" \
-"INLINE RNS_K extract_encode_last(const big_type f, const ulong4 base_const, const __global uint * restrict const base2_vec)\n" \
+"INLINE RNS_K extract_encode(big_type * const f, const ulong4 base_const)\n" \
 "{\n" \
-"	return setK_i32((int_32)(f.l[0]));\n" \
+"	return encode(extract_shift(f, base_const));\n" \
+"}\n" \
+"\n" \
+"INLINE RNS_K extract_encode_last(const big_type f, const ulong4 base_const)\n" \
+"{\n" \
+"	return encode((pck_type)(f.l[0]));\n" \
 "}\n" \
 "\n" \
 "#elif (PCK_FACTOR == 2)\n" \
@@ -2995,24 +3115,29 @@ static const char * const src_ocl_kernel = \
 "	const int base2_shl_64 = (int)(base_const.s2);\n" \
 "	const uint_64 base2_64 = (uint_64)(base_const.s0), base2_inv_64 = (uint_64)(base_const.s1);\n" \
 "\n" \
-"	pck_type r; r.r[0] = big_div_rem64(f, base2_64, base2_inv_64, base2_shl_64);\n" \
-"	return r;\n" \
+"	return (pck_type)(big_div_rem64(f, base2_64, base2_inv_64, base2_shl_64));\n" \
+"\n" \
+"	/* two 32-bit divisions are slower\n" \
+"	const int base_shl_32 = (int)(base_const.s2 >> 32);\n" \
+"	const uint_32 base_32 = (uint_32)(base_const.s3), base_inv_32 = (uint_32)(base_const.s3 >> 32);\n" \
+"\n" \
+"	return (pck_type)(big_div_rem32x2(f, base_32, base_inv_32, base_shl_32));*/\n" \
 "}\n" \
 "\n" \
-"INLINE RNS_K extract_encode(big_type * const f, const ulong4 base_const, const __global uint * restrict const base2_vec)\n" \
+"INLINE RNS_K encode(const pck_type r)\n" \
 "{\n" \
-"	const pck_type r = extract_shift(f, base_const);\n" \
-"	const uint_32 r0 = (uint_32)(r.r[0]) & ((1u << 31) - 1); const int_32 r1 = (int_32)(r.r[0] >> 31);\n" \
-"	const RNS_K x = setK_i32(r1);\n" \
-"	return encode31(x, r0);\n" \
-"}\n" \
-"\n" \
-"INLINE RNS_K extract_encode_last(const big_type f, const ulong4 base_const, const __global uint * restrict const base2_vec)\n" \
-"{\n" \
-"	const int_64 r = (int_64)(f.l[0]);\n" \
 "	const uint_32 r0 = (uint_32)(r) & ((1u << 31) - 1); const int_32 r1 = (int_32)(r >> 31);\n" \
-"	const RNS_K x = setK_i32(r1);\n" \
-"	return encode31(x, r0);\n" \
+"	return encode31(setK_i32(r1), r0);\n" \
+"}\n" \
+"\n" \
+"INLINE RNS_K extract_encode(big_type * const f, const ulong4 base_const)\n" \
+"{\n" \
+"	return encode(extract_shift(f, base_const));\n" \
+"}\n" \
+"\n" \
+"INLINE RNS_K extract_encode_last(const big_type f, const ulong4 base_const)\n" \
+"{\n" \
+"	return encode((pck_type)(f.l[0]));\n" \
 "}\n" \
 "\n" \
 "#elif (PCK_FACTOR == 4)\n" \
@@ -3021,58 +3146,65 @@ static const char * const src_ocl_kernel = \
 "{\n" \
 "	const int base2_shl_64 = (int)(base_const.s2);\n" \
 "	const uint_64 base2_64 = (uint_64)(base_const.s0), base2_inv_64 = (uint_64)(base_const.s1);\n" \
+"	const uint_64 base2 = base2_64 >> base2_shl_64;\n" \
 "\n" \
-"	pck_type r; r.r[0] = big_div_rem64(f, base2_64, base2_inv_64, base2_shl_64);\n" \
-"	r.r[1] = big_div_rem64(f, base2_64, base2_inv_64, base2_shl_64);\n" \
+"	const int_64 r0 = big_div_rem64(f, base2_64, base2_inv_64, base2_shl_64);\n" \
+"	const int_64 r1 = big_div_rem64(f, base2_64, base2_inv_64, base2_shl_64);\n" \
+"\n" \
+"	return (pck_type)(int_128_madi(base2, r1, r0));\n" \
+"}\n" \
+"\n" \
+"INLINE uint_32 div_rem(int_128 * const x, const int s)	// s != 0\n" \
+"{\n" \
+"	const uint_32 r = (uint_32)(x->l) & ((1u << s) - 1);\n" \
+"	x->l = (x->l >> s) | (x->h << (64 - s)); x->h >>= s;\n" \
 "	return r;\n" \
 "}\n" \
 "\n" \
-"INLINE RNS_K extract_encode(big_type * const f, const ulong4 base_const, const __global uint * restrict const base2_vec)\n" \
+"INLINE RNS_K encode(const pck_type r)\n" \
 "{\n" \
-"	const pck_type r = extract_shift(f, base_const);\n" \
-"	const uint_32 r0 = (uint_32)(r.r[0]) & ((1u << 31) - 1); const int_32 r1 = (int_32)(r.r[0] >> 31);\n" \
-"	const uint_32 r2 = (uint_32)(r.r[1]) & ((1u << 31) - 1); const int_32 r3 = (int_32)(r.r[1] >> 31);\n" \
+"	int_128 t = (int_128)(r);\n" \
+"	const uint_32 r0 = div_rem(&t, 31);\n" \
+"	const uint_32 r1 = div_rem(&t, 31);\n" \
+"	const uint_32 r2 = div_rem(&t, 31);\n" \
+"	const int_32 r3 = (int_32)(t.l);\n" \
 "\n" \
-"	RNS_K x = setK_i32(r3); x = encode31(x, r2); x = encode_b2(x, setK_i32(r1), base2_vec);\n" \
+"	RNS_K x = setK_i32(r3); x = encode31(x, r2); x = encode31(x, r1);\n" \
 "	return encode31(x, r0);\n" \
 "}\n" \
 "\n" \
-"INLINE RNS_K extract_encode_last(const big_type f, const ulong4 base_const, const __global uint * restrict const base2_vec)\n" \
+"INLINE RNS_K extract_encode(big_type * const f, const ulong4 base_const)\n" \
 "{\n" \
-"	const int base2_shl_64 = (int)(base_const.s2);\n" \
-"	const uint_64 base2_64 = (uint_64)(base_const.s0), base2_inv_64 = (uint_64)(base_const.s1);\n" \
+"	return encode(extract_shift(f, base_const));\n" \
+"}\n" \
 "\n" \
-"	int_64 r01 = big_div_rem64(f, base2_64, base2_inv_64, base2_shl_64);\n" \
-"	const int_64 r23 = (int_64)(f.l[0]);\n" \
-"	const uint_32 r0 = (uint_32)(r01) & ((1u << 31) - 1); const int_32 r1 = (int_32)(r01 >> 31);\n" \
-"	const uint_32 r2 = (uint_32)(r23) & ((1u << 31) - 1); const int_32 r3 = (int_32)(r23 >> 31);\n" \
-"\n" \
-"	RNS_K x = setK_i32(r3); x = encode31(x, r2); x = encode_b2(x, setK_i32(r1), base2_vec);\n" \
-"	return encode31(x, r0);\n" \
+"INLINE RNS_K extract_encode_last(const big_type f, const ulong4 base_const)\n" \
+"{\n" \
+"	int_128 r; r.l = f.l[0]; r.h = (BIG_LSIZE == 1) ? f.h : (int_64)(f.l[1]);\n" \
+"	return encode((pck_type)(r));\n" \
 "}\n" \
 "\n" \
 "#endif\n" \
 "\n" \
 "INLINE void carry_2(__global ZP * restrict const zi, const __local big_type * const cl, const pck_type * const r,\n" \
-"	const ulong4 base_const, const __global uint * restrict const base2_vec, const sz_t lid)\n" \
+"	const ulong4 base_const, const sz_t lid)\n" \
 "{\n" \
 "	big_type f = (lid != 0) ? cl[lid - 1] : big_zero();\n" \
 "	for (size_t j = 0; j < CARRY_LENGTH - 1; ++j)\n" \
 "	{\n" \
-"		f = big_add_pck(f, r[j]);\n" \
-"		const RNS_K u = extract_encode(&f, base_const, base2_vec);\n" \
+"		f = big_add_pck(f, r[j], base_const);\n" \
+"		const RNS_K u = extract_encode(&f, base_const);\n" \
 "		if (lid > 0) storeRNS_K(&zi[j], u); else storeRNS_K_pck(&zi[j], r[j]);\n" \
 "	}\n" \
 "\n" \
-"	f = big_add_pck(f, r[CARRY_LENGTH - 1]);\n" \
-"	const RNS_K u = extract_encode_last(f, base_const, base2_vec);\n" \
+"	f = big_add_pck(f, r[CARRY_LENGTH - 1], base_const);\n" \
+"	const RNS_K u = extract_encode_last(f, base_const);\n" \
 "	storeRNS_K(&zi[CARRY_LENGTH - 1], u);\n" \
 "	if (lid > 0) storeRNS_K(&zi[CARRY_LENGTH - 1], u); else storeRNS_K_pck(&zi[CARRY_LENGTH - 1], r[CARRY_LENGTH - 1]);\n" \
 "}\n" \
 "\n" \
 "__kernel __attribute__((reqd_work_group_size(CARRY_WG_SZ, 1, 1)))\n" \
-"void carry_dup(__global ZP * restrict const z, __global big_type * restrict const carry,\n" \
-"	const ulong4 base_const, const __global uint * restrict const base2_vec, const int_32 dup)\n" \
+"void carry_dup(__global ZP * restrict const z, __global big_type * restrict const carry, const ulong4 base_const, const int_32 dup)\n" \
 "{\n" \
 "	const sz_t id = (sz_t)get_global_id(0);\n" \
 "	__global ZP * restrict const zi = &z[CARRY_LENGTH * id];\n" \
@@ -3099,12 +3231,11 @@ static const char * const src_ocl_kernel = \
 "\n" \
 "	barrier(CLK_LOCAL_MEM_FENCE);\n" \
 "\n" \
-"	carry_2(zi, cl, r, base_const, base2_vec, lid);\n" \
+"	carry_2(zi, cl, r, base_const, lid);\n" \
 "}\n" \
 "\n" \
 "__kernel\n" \
-"void carry_complete(__global ZP * restrict const z, __global const big_type * restrict const carry,\n" \
-"	const ulong4 base_const, const __global uint * restrict const base2_vec)\n" \
+"void carry_complete(__global ZP * restrict const z, __global const big_type * restrict const carry, const ulong4 base_const)\n" \
 "{\n" \
 "	const sz_t id = (sz_t)get_global_id(0);\n" \
 "	__global ZP * restrict const zi = &z[CARRY_LENGTH * CARRY_WG_SZ * id];\n" \
@@ -3116,17 +3247,16 @@ static const char * const src_ocl_kernel = \
 "	if (id == 0) f = big_neg(f);\n" \
 "	for (sz_t j = 0; j < CARRY_LENGTH - 1; ++j)\n" \
 "	{\n" \
-"		f = big_add_pck(f, y[j]);\n" \
-"		storeRNS_K(&zi[j], extract_encode(&f, base_const, base2_vec));\n" \
+"		f = big_add_pck(f, y[j], base_const);\n" \
+"		storeRNS_K(&zi[j], extract_encode(&f, base_const));\n" \
 "	}\n" \
 "\n" \
-"	f = big_add_pck(f, y[CARRY_LENGTH - 1]);\n" \
-"	storeRNS_K(&zi[CARRY_LENGTH - 1], extract_encode_last(f, base_const, base2_vec));\n" \
+"	f = big_add_pck(f, y[CARRY_LENGTH - 1], base_const);\n" \
+"	storeRNS_K(&zi[CARRY_LENGTH - 1], extract_encode_last(f, base_const));\n" \
 "}\n" \
 "\n" \
 "__kernel __attribute__((reqd_work_group_size(CARRY_WG_SZ, 1, 1)))\n" \
-"void mul_scalar(__global ZP * restrict const z, __global big_type * restrict const carry,\n" \
-"	const ulong4 base_const, const __global uint * restrict const base2_vec, const uint_32 a)\n" \
+"void mul_scalar(__global ZP * restrict const z, __global big_type * restrict const carry, const ulong4 base_const, const uint_32 a)\n" \
 "{\n" \
 "	const sz_t id = (sz_t)get_global_id(0);\n" \
 "	__global ZP * restrict const zi = &z[CARRY_LENGTH * id];\n" \
@@ -3150,7 +3280,7 @@ static const char * const src_ocl_kernel = \
 "\n" \
 "	barrier(CLK_LOCAL_MEM_FENCE);\n" \
 "\n" \
-"	carry_2(zi, cl, r, base_const, base2_vec, lid);\n" \
+"	carry_2(zi, cl, r, base_const, lid);\n" \
 "}\n" \
 "\n" \
 "// --- misc ---\n" \

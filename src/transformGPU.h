@@ -12,7 +12,7 @@ Please give feedback to the authors if improvement is realized. It is distribute
 #include "engine.h"
 #include "transform.h"
 
-#include "ocl/kernel_pck.h"
+#include "ocl/kernel.h"
 
 #define finline	__attribute__((always_inline))
 
@@ -423,7 +423,7 @@ public:
 		src << "#define ALL_FUNC\t" << 1 << std::endl;
 #endif
 
-		if (!_p_engine->readOpenCL("ocl/kernel_pck.cl", "src/ocl/kernel_pck.h", "src_ocl_kernel", src)) src << src_ocl_kernel;
+		if (!_p_engine->readOpenCL("ocl/kernel.cl", "src/ocl/kernel.h", "src_ocl_kernel", src)) src << src_ocl_kernel;
 
 		_p_engine->loadProgram(src.str());
 		_p_engine->alloc_memory(reg_count);

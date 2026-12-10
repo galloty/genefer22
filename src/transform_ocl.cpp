@@ -8,7 +8,7 @@ Please give feedback to the authors if improvement is realized. It is distribute
 #include <stdexcept>
 #include <cmath>
 
-#include "transformGPUpck.h"
+#include "transformGPU.h"
 
 inline uint_32 get_base_max(const uint32_t m, const size_t pck_factor, const double P_2)
 {

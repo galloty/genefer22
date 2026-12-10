@@ -233,6 +233,75 @@ public:
 	big_type getS_i() const { return garner4(); }
 };
 
+class RNS8 : public RNS<8>
+{
+public:
+	typedef int_256 big_type;
+
+private:
+	finline big_type garner8() const
+	{
+		static const uint_32 P0 = Mod::P[0], P1 = Mod::P[1], P2 = Mod::P[2], P3 = Mod::P[3], P4 = Mod::P[4], P5 = Mod::P[5], P6 = Mod::P[6], P7 = Mod::P[7];
+		static const uint_64 P23 = P2 * (uint_64)(P3), P45 = P4 * (uint_64)(P5), P67 = P6 * (uint_64)(P7);
+		static const uint_128 P4567 = uint_128::mul(P45, P67);
+		static const ZP INVP1_P0 = Mod::invert(Mod::toMonty(P1, 0), 0);
+		static const ZP INVP2_P0 = Mod::invert(Mod::toMonty(P2, 0), 0);
+		static const ZP INVP3_P0 = Mod::invert(Mod::toMonty(P3, 0), 0);
+		static const ZP INVP4_P0 = Mod::invert(Mod::toMonty(P4, 0), 0);
+		static const ZP INVP5_P0 = Mod::invert(Mod::toMonty(P5, 0), 0);
+		static const ZP INVP6_P0 = Mod::invert(Mod::toMonty(P6, 0), 0);
+		static const ZP INVP7_P0 = Mod::invert(Mod::toMonty(P7, 0), 0);
+		static const ZP INVP2_P1 = Mod::invert(Mod::toMonty(P2, 1), 1);
+		static const ZP INVP3_P1 = Mod::invert(Mod::toMonty(P3, 1), 1);
+		static const ZP INVP4_P1 = Mod::invert(Mod::toMonty(P4, 1), 1);
+		static const ZP INVP5_P1 = Mod::invert(Mod::toMonty(P5, 1), 1);
+		static const ZP INVP6_P1 = Mod::invert(Mod::toMonty(P6, 1), 1);
+		static const ZP INVP7_P1 = Mod::invert(Mod::toMonty(P7, 1), 1);
+		static const ZP INVP3_P2 = Mod::invert(Mod::toMonty(P3, 2), 2);
+		static const ZP INVP4_P2 = Mod::invert(Mod::toMonty(P4, 2), 2);
+		static const ZP INVP5_P2 = Mod::invert(Mod::toMonty(P5, 2), 2);
+		static const ZP INVP6_P2 = Mod::invert(Mod::toMonty(P6, 2), 2);
+		static const ZP INVP7_P2 = Mod::invert(Mod::toMonty(P7, 2), 2);
+		static const ZP INVP4_P3 = Mod::invert(Mod::toMonty(P4, 3), 3);
+		static const ZP INVP5_P3 = Mod::invert(Mod::toMonty(P5, 3), 3);
+		static const ZP INVP6_P3 = Mod::invert(Mod::toMonty(P6, 3), 3);
+		static const ZP INVP7_P3 = Mod::invert(Mod::toMonty(P7, 3), 3);
+		static const ZP INVP5_P4 = Mod::invert(Mod::toMonty(P5, 4), 4);
+		static const ZP INVP6_P4 = Mod::invert(Mod::toMonty(P6, 4), 4);
+		static const ZP INVP7_P4 = Mod::invert(Mod::toMonty(P7, 4), 4);
+		static const ZP INVP6_P5 = Mod::invert(Mod::toMonty(P6, 5), 5);
+		static const ZP INVP7_P5 = Mod::invert(Mod::toMonty(P7, 5), 5);
+		static const ZP INVP7_P6 = Mod::invert(Mod::toMonty(P7, 6), 6);
+
+		// convert to mixed-radix representation, we must have P7 < P6 < P5 < P4 < P3 < P2 < P1 < P0
+		const uint_32 u7 = _r[7];
+		const ZP u6 = Mod::submul(_r[6], u7, INVP7_P6, 6);
+		const ZP u5 = Mod::submul(Mod::submul(_r[5], u7, INVP7_P5, 5), u6, INVP6_P5, 5);
+		const ZP u4 = Mod::submul(Mod::submul(Mod::submul(_r[4], u7, INVP7_P4, 4), u6, INVP6_P4, 4), u5, INVP5_P4, 4);
+		const ZP u3 = Mod::submul(Mod::submul(Mod::submul(Mod::submul(_r[3], u7, INVP7_P3, 3), u6, INVP6_P3, 3), u5, INVP5_P3, 3), u4, INVP4_P3, 3);
+		const ZP u2 = Mod::submul(Mod::submul(Mod::submul(Mod::submul(Mod::submul(_r[2], u7, INVP7_P2, 2), u6, INVP6_P2, 2), u5, INVP5_P2, 2), u4, INVP4_P2, 2), u3, INVP3_P2, 2);
+		const ZP u1 = Mod::submul(Mod::submul(Mod::submul(Mod::submul(Mod::submul(Mod::submul(_r[1], u7, INVP7_P1, 1), u6, INVP6_P1, 1), u5, INVP5_P1, 1), u4, INVP4_P1, 1), u3, INVP3_P1, 1), u2, INVP2_P1, 1);
+		const ZP u0 = Mod::submul(Mod::submul(Mod::submul(Mod::submul(Mod::submul(Mod::submul(Mod::submul(_r[0], u7, INVP7_P0, 0), u6, INVP6_P0, 0), u5, INVP5_P0, 0), u4, INVP4_P0, 0), u3, INVP3_P0, 0), u2, INVP2_P0, 0), u1, INVP1_P0, 0);
+		const int_32 i0 = (u0 > P0 / 2) ? (int_32)(u0 - P0) : (int_32)(u0);
+
+		const int_64 i01 = (int_64)(P1) * i0 + u1;
+		const uint_64 u23 = (uint_64)(P3) * u2 + u3, u45 = (uint_64)(P5) * u4 + u5, u67 = (uint_64)(P7) * u6 + u7;
+		const int_128 i0123 = int_128::mad(P23, i01, u23);
+		const uint_128 u4567 = uint_128::mad(P67, u45, u67);
+		return int_256::mad(P4567, i0123, u4567);
+	}
+
+public:
+	RNS8() {}
+	explicit RNS8(const uint_32 n) : RNS(n) {}
+	explicit RNS8(const uint_32 * const n) : RNS(n) {}
+
+	RNS8 toMonty() const { RNS8 r = *this; r._toMonty(); return r; }
+	void encode(const int32_t rhs, const RNS8 & base) { _mul(base); RNS8 t; t.set_i(rhs); _add(t); }
+
+	big_type getS_i() const { return garner8(); }
+};
+
 #define CLASS_RNS(K) \
 class RNS##K : public RNS<K> \
 { \
@@ -453,7 +522,7 @@ protected:
 		else if (prm_count == 5) { ENCODE_BUF(5); }
 		else if (prm_count == 6) { ENCODE_BUF(6); }
 		else if (prm_count == 7) { ENCODE_BUF(7); }
-		// else if (prm_count == 8) { ENCODE_BUF(8); }
+		else if (prm_count == 8) { ENCODE_BUF(8); }
 		else {}	// TODO
 
 		_p_engine->write_memory(buf, 0, prm_count);

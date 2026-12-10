@@ -79,7 +79,7 @@ private:
 	const size_t _prm_count, _pck_factor;
 	const uint32_t _base;
 
-	cl_mem _z = nullptr, _zp = nullptr, _w = nullptr, _carry = nullptr, _base2_vec = nullptr;
+	cl_mem _z = nullptr, _zp = nullptr, _w = nullptr, _carry = nullptr;
 
 #if defined(VALID)
 	cl_kernel _forward4 = nullptr, _backward4 = nullptr, _forward4_0 = nullptr, _backward4_0 = nullptr;
@@ -133,13 +133,12 @@ public:
 		const size_t n = size_t(1) << LN;
 		const size_t size = _prm_count * n * sizeof(ZP);
 		const size_t reg_size = reg_count * size;
-		const size_t carry_size = n / CARRY_LENGTH * _pck_factor * sizeof(int_64);
+		const size_t carry_size = n / CARRY_LENGTH * _pck_factor * sizeof(int_32);
 
 		_z = _createBuffer(CL_MEM_READ_WRITE, reg_size);
 		_zp = _createBuffer(CL_MEM_READ_WRITE, size);
 		_w = _createBuffer(CL_MEM_READ_ONLY, size);
 		_carry = _createBuffer(CL_MEM_READ_WRITE, carry_size);
-		_base2_vec = _createBuffer(CL_MEM_READ_ONLY, _prm_count * sizeof(ZP));
 
 		_data_size = reg_size + 2 + carry_size;
 		_cache_size = 2 * size;	// z and w/wi, 1 <= s <= n / 4
@@ -152,7 +151,6 @@ public:
 #endif
 		_releaseBuffer(_z); _releaseBuffer(_zp);
 		_releaseBuffer(_w); _releaseBuffer(_carry);
-		_releaseBuffer(_base2_vec);
 	}
 
 ///////////////////////////////
@@ -207,7 +205,6 @@ private:
 		base_const.s[3] = uint32_t(base_32) | (uint64_t(base_inv_32) << 32);
 
 		_setKernelArg(kernel, 2, sizeof(cl_ulong4), &base_const);
-		_setKernelArg(kernel, 3, sizeof(cl_mem), &_base2_vec);
 
 		_kernels.push_back(kernel);
 		return kernel;
@@ -324,11 +321,6 @@ public:
 		const size_t n = size_t(1) << LN;
 		const size_t size = n * sizeof(ZP);
 		_writeBuffer(_w, ptr, size, offset * size);
-	}
-
-	void write_memory_b2(const ZP * const ptr)
-	{
-		_writeBuffer(_base2_vec, ptr, _prm_count * sizeof(ZP));
 	}
 
 ///////////////////////////////
@@ -567,7 +559,7 @@ public:
 	void carry_dup(const bool dup)
 	{
 		const int_32 idup = dup ? 1 : 0;
-		_setKernelArg(_carry_dup, 4, sizeof(int_32), &idup);
+		_setKernelArg(_carry_dup, 3, sizeof(int_32), &idup);
 		_executeKernel(_carry_dup, (1u << LN) / CARRY_LENGTH, 1u << _carry_shift[LN]);
 		_executeKernel(_carry_complete, ((1u << LN) / CARRY_LENGTH) >> _carry_shift[LN]);
 	}
@@ -577,7 +569,7 @@ public:
 	{
 		carry_dup(false);
 
-		_setKernelArg(_mul_scalar, 4, sizeof(uint_32), &a);
+		_setKernelArg(_mul_scalar, 3, sizeof(uint_32), &a);
 		_executeKernel(_mul_scalar, (1u << LN) / CARRY_LENGTH, 1u << _carry_shift[LN]);
 		_executeKernel(_carry_complete, ((1u << LN) / CARRY_LENGTH) >> _carry_shift[LN]);
 	}

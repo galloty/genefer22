@@ -179,6 +179,8 @@ public:
 	int_128 operator+(const int_64 & rhs) const { int_128 r; r._n = rhs; r += *this; return r; }
 	int_128 operator<<(const int s) const { int_128 r; r._n = _n << s; return r; }
 
+	int_32 div_rem(const int_32 base) { const int_32 r = int_32(_n % base); _n /= base; return r; }
+
 	static int_128 mul(const uint_64 & a, const int_64 & b) { int_128 r; r._n = a * __int128_t(b); return r; }
 	static int_128 mad(const uint_64 & a, const int_64 & b, const uint_64 & c) { int_128 r = mul(a, b); r._n += c; return r; }
 };

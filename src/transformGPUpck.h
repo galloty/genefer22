@@ -245,6 +245,9 @@ public: \
 };
 
 CLASS_RNS(3);
+CLASS_RNS(5);
+CLASS_RNS(6);
+CLASS_RNS(7);
 
 #define ENCODE_BUF(K) \
 const RNS##K rbase = RNS##K(base).toMonty(); \
@@ -347,7 +350,7 @@ public:
 #if defined(CHECK_RADIX4_FUNCTIONS)
 		src << "#define SHORT_FUNC\t" << 1 << std::endl;
 #endif
-#if defined(TUNE)
+#if defined(VALID)
 		src << "#define ALL_FUNC\t" << 1 << std::endl;
 #endif
 
@@ -363,13 +366,6 @@ public:
 			Mod::set_roots(buf, LN, k);
 			_p_engine->write_memory_w(buf, k);
 		}
-
-		for (size_t k = 0; k < prm_count; ++k)
-		{
-			const ZP base = Mod::toMonty(b, k);
-			buf[k] = Mod::mul(base, base, k);
-		}
-		_p_engine->write_memory_b2(buf);
 	}
 
 	virtual ~transformGPU()
@@ -397,7 +393,7 @@ protected:
 
 		if (pck_factor == 1)
 		{
-			RNS1::big_type f = 0;
+			RNS1::big_type f = RNS1::big_type(0);
 			for (size_t i = 0; i < n; ++i)
 			{
 				f += RNS1(buf[i]).getS_i();
@@ -408,18 +404,33 @@ protected:
 		}
 		else if (pck_factor == 2)
 		{
-			RNS2::big_type f = 0;
+			RNS2::big_type f = RNS2::big_type(0);
 			for (size_t i = 0; i < n; ++i)
 			{
-				ZP u[2]; for (size_t l = 0; l < 2; ++l) u[l] = buf[l * n + i];
+				ZP u[2]; for (size_t l = 0; l < pck_factor; ++l) u[l] = buf[l * n + i];
 				f += RNS2(u).getS_i();
-				for (size_t l = 0; l < 2; ++l)
+				for (size_t l = 0; l < pck_factor; ++l)
 				{
-					zi[2 * i + l] = int_32(f % base); f /= base;
+					zi[pck_factor * i + l] = int_32(f % base); f /= base;
 				}
 			}
 			if (f != 0) zi[0] -= int32_t(f);
 		}
+		else if (pck_factor == 4)
+		{
+			RNS4::big_type f = RNS4::big_type(0);
+			for (size_t i = 0; i < n; ++i)
+			{
+				ZP u[4]; for (size_t l = 0; l < pck_factor; ++l) u[l] = buf[l * n + i];
+				f += RNS4(u).getS_i();
+				for (size_t l = 0; l < pck_factor; ++l)
+				{
+					zi[pck_factor * i + l] = f.div_rem(base);
+				}
+			}
+			if (f != 0) zi[0] -= int32_t(f.lo());
+		}
+		else {}	// TODO
 	}
 
 	void setZi(const int32_t * const zi) override
@@ -439,9 +450,9 @@ protected:
 		}
 		else if (prm_count == 3) { ENCODE_BUF(3); }
 		else if (prm_count == 4) { ENCODE_BUF(4); }
-		// else if (prm_count == 5) { ENCODE_BUF(5); }
-		// else if (prm_count == 6) { ENCODE_BUF(6); }
-		// else if (prm_count == 7) { ENCODE_BUF(7); }
+		else if (prm_count == 5) { ENCODE_BUF(5); }
+		else if (prm_count == 6) { ENCODE_BUF(6); }
+		else if (prm_count == 7) { ENCODE_BUF(7); }
 		// else if (prm_count == 8) { ENCODE_BUF(8); }
 		else {}	// TODO
 

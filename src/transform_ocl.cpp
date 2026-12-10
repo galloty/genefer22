@@ -86,7 +86,7 @@ transform * transform::create_ocl(const uint32_t b, const uint32_t m, const bool
 	// std::cout << prm_count << ", " << (1u << lpck_factor) << ": " << get_base_max(m, 1u << lpck_factor, p_2) << std::endl;
 
 	size_t prm_count; int lpck_factor; get_best_param_set(b, m, prm_count, lpck_factor);
-	std::cout << prm_count << ", " << (1u << lpck_factor) << ": " << std::endl;
+	// std::cout << prm_count << ", " << (1u << lpck_factor) << ": " << std::endl;
 
 	const size_t pck_factor = 1u << lpck_factor;
 	const int ln = int(m) - lpck_factor;

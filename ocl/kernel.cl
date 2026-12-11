@@ -2406,6 +2406,126 @@ INLINE int_32 _divrem64_32(int_64 * const x, const uint_32 ds, const uint_32 din
 	return is_neg ? -(int_32)(ru) : (int_32)(ru);
 }
 
+#if (PRM_COUNT >= 3)
+
+typedef struct { uint_64 l; uint_32 h; } uint_96;
+
+INLINE uint_96 uint_96_add(const uint_96 a, const uint_96 b)
+{
+	uint_96 r; r.l = a.l + b.l; r.h = a.h + b.h + ((r.l < b.l) ? 1: 0);
+	return r;
+}
+
+INLINE uint_96 uint_96_sub(const uint_96 a, const uint_96 b)
+{
+	uint_96 r; r.l = a.l - b.l; r.h = a.h - b.h - ((a.l < b.l) ? 1: 0);
+	return r;
+}
+
+INLINE uint_96 uint_96_addcc(const uint_96 a, const uint_96 b, uint_32 * const carry)
+{
+	uint_96 r; r.l = a.l + b.l;
+	const uint_64 h = a.h + (uint_64)(b.h) + ((r.l < b.l) ? 1: 0);
+	r.h = (uint_32)(h);
+	(*carry) = (uint_32)(h >> 32);
+	return r;
+}
+
+INLINE uint_96 uint_96_add32(const uint_96 a, const uint_32 b)
+{
+	uint_96 r; r.l = a.l + b; r.h = a.h + ((r.l < b) ? 1: 0);
+	return r;
+}
+
+INLINE uint_96 uint_96_sub32(const uint_96 a, const uint_32 b)
+{
+	uint_96 r; r.l = a.l - b; r.h = a.h - ((a.l < b) ? 1: 0);
+	return r;
+}
+
+INLINE bool uint_96_gt(const uint_96 a, const uint_96 b)
+{
+	return ((a.h > b.h) || ((a.h == b.h) && (a.l > b.l)));
+}
+
+INLINE bool uint_96_gte(const uint_96 a, const uint_96 b)
+{
+	return ((a.h > b.h) || ((a.h == b.h) && (a.l >= b.l)));
+}
+
+INLINE uint_96 uint_96_lshift(const uint_96 a, const int s)	// 0 < s < 32
+{
+	uint_96 r; r.h = (a.h << s) | (uint_32)(a.l >> (64 - s)); r.l = a.l << s;
+	return r; 
+}
+
+INLINE uint_96 uint_96_brshift(const uint_96 a, const int s)	// 64 <= s < 96
+{
+	uint_96 r; r.h = 0; r.l = a.h >> (s - 64);
+	return r; 
+}
+
+INLINE uint_96 uint_96_or(const uint_96 a, const uint_96 b)
+{
+	uint_96 r; r.l = a.l | b.l; r.h = a.h | b.h;
+	return r; 
+}
+
+INLINE uint_96 uint_96_mul(const uint_96 a, const uint_96 b)
+{
+	const uint_32 a0 = (uint_32)(a.l), a1 = (uint_32)(a.l >> 32), a2 = a.h;
+	const uint_32 b0 = (uint_32)(b.l), b1 = (uint_32)(b.l >> 32), b2 = b.h;
+
+	const uint_64 s00 = a0 * (uint_64)(b0);
+
+	const uint_64 s01 = a0 * (uint_64)(b1) + (uint_32)(s00 >> 32);
+	const uint_64 s10 = a1 * (uint_64)(b0) + (uint_32)(s01);
+
+	const uint_32 s02 = a0 * b2 + (uint_32)(s01 >> 32);
+	const uint_32 s11 = a1 * b1 + (uint_32)(s10 >> 32);
+	const uint_32 s20 = a2 * b0 + s02 + s11;
+	
+	uint_96 r; r.l = (uint_64)(s10 << 32) | (uint_32)(s00); r.h = s20;
+	return r;
+}
+
+INLINE uint_96 uint_96_mul_wide(const uint_96 a, const uint_96 b, uint_96 * const hi)
+{
+	const uint_32 a0 = (uint_32)(a.l), a1 = (uint_32)(a.l >> 32), a2 = a.h;
+	const uint_32 b0 = (uint_32)(b.l), b1 = (uint_32)(b.l >> 32), b2 = b.h;
+
+	const uint_64 s00 = a0 * (uint_64)(b0);
+
+	const uint_64 s01 = a0 * (uint_64)(b1) + (uint_32)(s00 >> 32);
+	const uint_64 s10 = a1 * (uint_64)(b0) + (uint_32)(s01);
+
+	const uint_64 s02 = a0 * (uint_64)(b2) + (uint_32)(s01 >> 32);
+	const uint_64 s11 = a1 * (uint_64)(b1) + (uint_32)(s10 >> 32);
+	const uint_64 s20 = a2 * (uint_64)(b0) + (uint_32)(s02) + (uint_32)(s11);
+
+	const uint_64 s12 = a1 * (uint_64)(b2) + (uint_32)(s02 >> 32) + (uint_32)(s11 >> 32);
+	const uint_64 s21 = a2 * (uint_64)(b1) + (uint_32)(s20 >> 32) + (uint_32)(s12);
+	
+	const uint_64 s22 = a2 * (uint_64)(b2) + (uint_32)(s12 >> 32) + (uint_32)(s21 >> 32);
+
+	uint_96 lo; lo.l = (uint_64)(s10 << 32) | (uint_32)(s00); lo.h = (uint_32)(s20);
+	hi->l = (uint_64)(s22 << 32) | (uint_32)(s21); hi->h = (uint_32)(s22 >> 32);
+	return lo;
+}
+
+INLINE void _udiv96(uint_96 * const q, uint_96 * const r, const uint_96 u1, const uint_96 u0, const uint_96 d, const uint_96 v)
+{
+	uint_96 q1, q0 = uint_96_mul_wide(u1, v, &q1);
+	uint_32 carry; q0 = uint_96_addcc(q0, u0, &carry); q1 = uint_96_add(q1, u1); q1 = uint_96_add32(q1, carry + 1);
+
+	uint_96 t = uint_96_sub(u0, uint_96_mul(q1, d));
+	if (uint_96_gt(t, q0)) { t = uint_96_add(t, d); q1 = uint_96_sub32(q1, 1); }
+	if (uint_96_gte(t, d)) { t = uint_96_sub(t, d); q1 = uint_96_add32(q1, 1); }	// unlikely condition
+
+	(*r) = t; (*q) = q1;
+}
+
+#endif
 #if (PRM_COUNT >= 4)
 
 typedef struct { uint_64 l; uint_64 h; } uint_128;
@@ -2558,7 +2678,7 @@ INLINE big_type big_add(const big_type x, const big_type y) { big_type r; r.l[0]
 INLINE big_type big_sub(const big_type x, const big_type y) { big_type r; r.l[0] = x.l[0] - y.l[0]; return r; }
 INLINE big_type big_neg(const big_type x) { big_type r; r.l[0] = -x.l[0]; return r; }
 INLINE big_type big_inc(const big_type x) { big_type r; r.l[0] = x.l[0] + 1; return r; }
-INLINE big_type big_add_pck(const big_type x, const pck_type y, const ulong4 base_const) { big_type r; r.l[0] = x.l[0] + y; return r; }	// PCK_FACTOR = 1
+INLINE big_type big_add_pck(const big_type x, const pck_type y, const ulong8 base_const) { big_type r; r.l[0] = x.l[0] + y; return r; }	// PCK_FACTOR = 1
 INLINE big_type big_mul_u32(const big_type x, const uint_32 y) { big_type r; r.l[0] = x.l[0] * (int_64)(y); return r; }
 INLINE int_32 big_div_rem32_2(big_type * const x, const uint_32 ds, const uint_32 dinv, const int shift) { return _divrem64_32(&(x->l[0]), ds, dinv, shift); }
 
@@ -2592,6 +2712,18 @@ INLINE big_type getK_i(const RNS_K r) { return garner2(r.r[0], r.r[1]); }
 #if (PRM_COUNT >= 3)
 
 typedef struct { uint_64 l; int_32 h; } int_96;
+
+INLINE int_96 uint_96_rshift(const uint_96 a, const int s)	// 0 < s < 32
+{
+	int_96 r; r.h = (int_32)(a.h >> s); r.l = (a.l >> s) | ((uint_64)(a.h) << (64 - s));
+	return r; 
+}
+
+INLINE int_96 int_96_neg(const int_96 a)
+{
+	int_96 r; r.l = -a.l; r.h = -a.h - ((0 < a.l) ? 1: 0);
+	return r;
+}
 
 INLINE int_96 int_96_mad(const int_64 a, const uint_32 b, const uint_32 c)
 {
@@ -2701,7 +2833,7 @@ INLINE big_type big_add(const big_type x, const big_type y)
 		: "=l" (r.l[0]), "=l" (r.h)
 		: "l" (x.l[0]), "l" (x.h),
 		  "l" (y.l[0]), "l" (y.h));
-#else
+#else	// TODO 6, 8
 	bool carry = false;
 	for (sz_t i = 0; i < BIG_LSIZE; ++i) r.l[i] = _addcc(x.l[i], y.l[i], &carry);
 	r.h = x.h + y.h + (carry ? 1: 0);
@@ -2892,13 +3024,38 @@ INLINE int_64 big_div_rem32x2(big_type * const x, const uint_32 ds, const uint_3
 
 #endif
 
+#if (PCK_FACTOR == 4) && (PRM_COUNT == 6)
+
+INLINE int_96 big_div_rem96(big_type * const x, const uint_96 ds, const uint_96 dinv, const int shift)
+{
+	const bool is_neg = (x->h < 0);
+	if (is_neg) (*x) = big_neg(*x);
+
+	uint_96 nh; nh.h = (uint_32)(x->h >> 32); nh.l = (uint_64)(x->h << 32) | (uint_32)(x->l[1] >> 32);
+	uint_96 nl; nl.h = (uint_32)(x->l[1]); nl.l = x->l[0];
+	uint_96 r = uint_96_brshift(nh, 96 - shift);
+
+	const uint_96 nshift = uint_96_or(uint_96_lshift(nh, shift), uint_96_brshift(nl, 96 - shift));
+	uint_96 h; _udiv96(&h, &r, r, nshift, ds, dinv);
+	uint_96 l; _udiv96(&l, &r, r, uint_96_lshift(nl, shift), ds, dinv);
+
+	x->h = ((uint_64)(h.h) << 32) | (h.l >> 32); x->l[1] = (h.l << 32) | l.h; x->l[0] = l.l;
+
+	const int_96 ri = uint_96_rshift(r, shift);
+
+	if (is_neg) (*x) = big_neg(*x);
+	return is_neg ? int_96_neg(ri) : ri;
+}
+
+#endif
+
 #if (PCK_FACTOR <= 2)
 
-INLINE big_type big_add_pck(const big_type x, const pck_type y, const ulong4 base_const) { return big_add_i64(x, y); }
+INLINE big_type big_add_pck(const big_type x, const pck_type y, const ulong8 base_const) { return big_add_i64(x, y); }
 
 #elif (PCK_FACTOR == 4)
 
-INLINE big_type big_add_pck(const big_type x, const pck_type y, const ulong4 base_const) { return big_add(x, big_set_i128(y)); }
+INLINE big_type big_add_pck(const big_type x, const pck_type y, const ulong8 base_const) { return big_add(x, big_set_i128(y)); }
 
 #endif
 
@@ -3069,7 +3226,7 @@ INLINE RNS_K encode31(const RNS_K x, const uint_32 r) { return addmodK(mulmodK(x
 
 #if (PCK_FACTOR == 1)
 
-INLINE pck_type extract_shift(big_type * const f, const ulong4 base_const)
+INLINE pck_type extract_shift(big_type * const f, const ulong8 base_const)
 {
 	const int base_shl_32 = (int)(base_const.s2 >> 32);
 	const uint_32 base_32 = (uint_32)(base_const.s3), base_inv_32 = (uint_32)(base_const.s3 >> 32);
@@ -3086,19 +3243,19 @@ INLINE RNS_K encode(const pck_type r)
 	return setK_i32((int_32)(r));
 }
 
-INLINE RNS_K extract_encode(big_type * const f, const ulong4 base_const)
+INLINE RNS_K extract_encode(big_type * const f, const ulong8 base_const)
 {
 	return encode(extract_shift(f, base_const));
 }
 
-INLINE RNS_K extract_encode_last(const big_type f, const ulong4 base_const)
+INLINE RNS_K extract_encode_last(const big_type f, const ulong8 base_const)
 {
 	return encode((pck_type)(f.l[0]));
 }
 
 #elif (PCK_FACTOR == 2)
 
-INLINE pck_type extract_shift(big_type * const f, const ulong4 base_const)
+INLINE pck_type extract_shift(big_type * const f, const ulong8 base_const)
 {
 	const int base2_shl_64 = (int)(base_const.s2);
 	const uint_64 base2_64 = (uint_64)(base_const.s0), base2_inv_64 = (uint_64)(base_const.s1);
@@ -3118,20 +3275,29 @@ INLINE RNS_K encode(const pck_type r)
 	return encode31(setK_i32(r1), r0);
 }
 
-INLINE RNS_K extract_encode(big_type * const f, const ulong4 base_const)
+INLINE RNS_K extract_encode(big_type * const f, const ulong8 base_const)
 {
 	return encode(extract_shift(f, base_const));
 }
 
-INLINE RNS_K extract_encode_last(const big_type f, const ulong4 base_const)
+INLINE RNS_K extract_encode_last(const big_type f, const ulong8 base_const)
 {
 	return encode((pck_type)(f.l[0]));
 }
 
 #elif (PCK_FACTOR == 4)
 
-INLINE pck_type extract_shift(big_type * const f, const ulong4 base_const)
+INLINE pck_type extract_shift(big_type * const f, const ulong8 base_const)
 {
+#ifdef DIVREM96
+	const int base4_shl_96 = (int)(base_const.s4 >> 32);
+	uint_96 base4_96; base4_96.h = (uint_32)(base_const.s4); base4_96.l = base_const.s5;
+	uint_96 base4_inv_96; base4_inv_96.h = (uint_32)(base_const.s6); base4_inv_96.l = base_const.s7;
+
+	const int_96 r96 = big_div_rem96(f, base4_96, base4_inv_96, base4_shl_96);
+	pck_type r; r.l = r96.l; r.h = r96.h;
+	return r;
+#else
 	const int base2_shl_64 = (int)(base_const.s2);
 	const uint_64 base2_64 = (uint_64)(base_const.s0), base2_inv_64 = (uint_64)(base_const.s1);
 	const uint_64 base2 = base2_64 >> base2_shl_64;
@@ -3140,6 +3306,7 @@ INLINE pck_type extract_shift(big_type * const f, const ulong4 base_const)
 	const int_64 r1 = big_div_rem64(f, base2_64, base2_inv_64, base2_shl_64);
 
 	return (pck_type)(int_128_madi(base2, r1, r0));
+#endif
 }
 
 INLINE uint_32 div_rem(int_128 * const x, const int s)	// s != 0
@@ -3161,12 +3328,12 @@ INLINE RNS_K encode(const pck_type r)
 	return encode31(x, r0);
 }
 
-INLINE RNS_K extract_encode(big_type * const f, const ulong4 base_const)
+INLINE RNS_K extract_encode(big_type * const f, const ulong8 base_const)
 {
 	return encode(extract_shift(f, base_const));
 }
 
-INLINE RNS_K extract_encode_last(const big_type f, const ulong4 base_const)
+INLINE RNS_K extract_encode_last(const big_type f, const ulong8 base_const)
 {
 	int_128 r; r.l = f.l[0]; r.h = (BIG_LSIZE == 1) ? f.h : (int_64)(f.l[1]);
 	return encode((pck_type)(r));
@@ -3175,7 +3342,7 @@ INLINE RNS_K extract_encode_last(const big_type f, const ulong4 base_const)
 #endif
 
 INLINE void carry_2(__global ZP * restrict const zi, const __local big_type * const cl, const pck_type * const r,
-	const ulong4 base_const, const sz_t lid)
+	const ulong8 base_const, const sz_t lid)
 {
 	big_type f = (lid != 0) ? cl[lid - 1] : big_zero();
 	for (size_t j = 0; j < CARRY_LENGTH - 1; ++j)
@@ -3192,7 +3359,7 @@ INLINE void carry_2(__global ZP * restrict const zi, const __local big_type * co
 }
 
 __kernel __attribute__((reqd_work_group_size(CARRY_WG_SZ, 1, 1)))
-void carry_dup(__global ZP * restrict const z, __global big_type * restrict const carry, const ulong4 base_const, const int_32 dup)
+void carry_dup(__global ZP * restrict const z, __global big_type * restrict const carry, const ulong8 base_const, const int_32 dup)
 {
 	const sz_t id = (sz_t)get_global_id(0);
 	__global ZP * restrict const zi = &z[CARRY_LENGTH * id];
@@ -3223,7 +3390,7 @@ void carry_dup(__global ZP * restrict const z, __global big_type * restrict cons
 }
 
 __kernel
-void carry_complete(__global ZP * restrict const z, __global const big_type * restrict const carry, const ulong4 base_const)
+void carry_complete(__global ZP * restrict const z, __global const big_type * restrict const carry, const ulong8 base_const)
 {
 	const sz_t id = (sz_t)get_global_id(0);
 	__global ZP * restrict const zi = &z[CARRY_LENGTH * CARRY_WG_SZ * id];
@@ -3244,7 +3411,7 @@ void carry_complete(__global ZP * restrict const z, __global const big_type * re
 }
 
 __kernel __attribute__((reqd_work_group_size(CARRY_WG_SZ, 1, 1)))
-void mul_scalar(__global ZP * restrict const z, __global big_type * restrict const carry, const ulong4 base_const, const uint_32 a)
+void mul_scalar(__global ZP * restrict const z, __global big_type * restrict const carry, const ulong8 base_const, const uint_32 a)
 {
 	const sz_t id = (sz_t)get_global_id(0);
 	__global ZP * restrict const zi = &z[CARRY_LENGTH * id];

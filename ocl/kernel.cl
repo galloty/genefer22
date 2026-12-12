@@ -2412,16 +2412,39 @@ typedef struct { uint_64 l; uint_32 h; } uint_96;
 
 INLINE uint_96 uint_96_add(const uint_96 a, const uint_96 b)
 {
-	uint_96 r; r.l = a.l + b.l; r.h = a.h + b.h + ((r.l < b.l) ? 1: 0);
+	uint_96 r;
+#if defined(_PTX_ASM)
+	asm ("{\n\t"
+		"add.cc.u64 %0, %2, %4;\n\t"
+		"addc.u32 %1, %3, %5;\n\t"
+		"}"
+		: "=l" (r.l), "=r" (r.h)
+		: "l" (a.l), "r" (a.h),
+		  "l" (b.l), "r" (b.h));
+#else
+	r.l = a.l + b.l; r.h = a.h + b.h + ((r.l < b.l) ? 1: 0);
+#endif
 	return r;
 }
 
 INLINE uint_96 uint_96_sub(const uint_96 a, const uint_96 b)
 {
-	uint_96 r; r.l = a.l - b.l; r.h = a.h - b.h - ((a.l < b.l) ? 1: 0);
+	uint_96 r;
+#if defined(_PTX_ASM)
+	asm ("{\n\t"
+		"sub.cc.u64 %0, %2, %4;\n\t"
+		"subc.u32 %1, %3, %5;\n\t"
+		"}"
+		: "=l" (r.l), "=r" (r.h)
+		: "l" (a.l), "r" (a.h),
+		  "l" (b.l), "r" (b.h));
+#else
+	r.l = a.l - b.l; r.h = a.h - b.h - ((a.l < b.l) ? 1: 0);
+#endif
 	return r;
 }
 
+// TODO uint_192_add
 INLINE uint_96 uint_96_addcc(const uint_96 a, const uint_96 b, uint_32 * const carry)
 {
 	uint_96 r; r.l = a.l + b.l;
@@ -2433,14 +2456,14 @@ INLINE uint_96 uint_96_addcc(const uint_96 a, const uint_96 b, uint_32 * const c
 
 INLINE uint_96 uint_96_add32(const uint_96 a, const uint_32 b)
 {
-	uint_96 r; r.l = a.l + b; r.h = a.h + ((r.l < b) ? 1: 0);
-	return r;
+	uint_96 b96; b96.l = b; b96.h = 0;
+	return uint_96_add(a, b96);
 }
 
 INLINE uint_96 uint_96_sub32(const uint_96 a, const uint_32 b)
 {
-	uint_96 r; r.l = a.l - b; r.h = a.h - ((a.l < b) ? 1: 0);
-	return r;
+	uint_96 b96; b96.l = b; b96.h = 0;
+	return uint_96_sub(a, b96);
 }
 
 INLINE bool uint_96_gt(const uint_96 a, const uint_96 b)
@@ -2570,7 +2593,18 @@ INLINE int_128 int_128_add_u64(const int_128 x, const uint_64 y)
 INLINE int_128 int_128_add_i64(const int_128 x, const int_64 y)
 {
 	const uint_64 l = (uint_64)(y); const int_64 h = (y < 0) ? -1 : 0;
-	int_128 r; r.l = x.l + l; r.h = x.h + h + ((r.l < l) ? 1: 0);
+	int_128 r;
+#if defined(_PTX_ASM)
+	asm ("{\n\t"
+		"add.cc.u64 %0, %2, %4;\n\t"
+		"addc.s64 %1, %3, %5;\n\t"
+		"}"
+		: "=l" (r.l), "=l" (r.h)
+		: "l" (x.l), "l" (x.h),
+		  "l" (l), "l" (h));
+#else
+	r.l = x.l + l; r.h = x.h + h + ((r.l < l) ? 1: 0);
+#endif
 	return r;
 }
 
@@ -2721,7 +2755,17 @@ INLINE int_96 uint_96_rshift(const uint_96 a, const int s)	// 0 < s < 32
 
 INLINE int_96 int_96_neg(const int_96 a)
 {
-	int_96 r; r.l = -a.l; r.h = -a.h - ((0 < a.l) ? 1: 0);
+	int_96 r;
+#if defined(_PTX_ASM)
+	asm ("{\n\t"
+		"sub.cc.u64 %0, 0, %2;\n\t"
+		"subc.s32 %1, 0, %3;\n\t"
+		"}"
+		: "=l" (r.l), "=r" (r.h)
+		: "l" (a.l), "r" (a.h));
+#else
+	r.l = -a.l; r.h = -a.h - ((0 < a.l) ? 1: 0);
+#endif
 	return r;
 }
 
@@ -2833,7 +2877,25 @@ INLINE big_type big_add(const big_type x, const big_type y)
 		: "=l" (r.l[0]), "=l" (r.h)
 		: "l" (x.l[0]), "l" (x.h),
 		  "l" (y.l[0]), "l" (y.h));
-#else	// TODO 6, 8
+// #elif (PRM_COUNT == 5)	// TODO
+// 	asm ("{\n\t"
+// 		"add.cc.u64 %0, %3, %6;\n\t"
+// 		"add.cc.u64 %1, %4, %7;\n\t"
+// 		"addc.s32 %2, %5, %8;\n\t"
+// 		"}"
+// 		: "=l" (r.l[0]), "=l" (r.l[1]), "=r" (r.h)
+// 		: "l" (x.l[0]), "l" (x.l[1]), "r" (x.h),
+// 		  "l" (y.l[0]), "l" (y.l[1]), "r" (y.h));
+// #elif (PRM_COUNT == 6)
+// 	asm ("{\n\t"
+// 		"add.cc.u64 %0, %3, %6;\n\t"
+// 		"add.cc.u64 %1, %4, %7;\n\t"
+// 		"addc.s64 %2, %5, %8;\n\t"
+// 		"}"
+// 		: "=l" (r.l[0]), "=l" (r.l[1]), "=l" (r.h)
+// 		: "l" (x.l[0]), "l" (x.l[1]), "l" (x.h),
+// 		  "l" (y.l[0]), "l" (y.l[1]), "l" (y.h));
+#else
 	bool carry = false;
 	for (sz_t i = 0; i < BIG_LSIZE; ++i) r.l[i] = _addcc(x.l[i], y.l[i], &carry);
 	r.h = x.h + y.h + (carry ? 1: 0);
@@ -2866,6 +2928,24 @@ INLINE big_type big_sub(const big_type x, const big_type y)
 		: "=l" (r.l[0]), "=l" (r.h)
 		: "l" (x.l[0]), "l" (x.h),
 		  "l" (y.l[0]), "l" (y.h));
+// #elif (PRM_COUNT == 5)	// TODO
+// 	asm ("{\n\t"
+// 		"sub.cc.u64 %0, %3, %6;\n\t"
+// 		"sub.cc.u64 %1, %4, %7;\n\t"
+// 		"subc.s32 %2, %5, %8;\n\t"
+// 		"}"
+// 		: "=l" (r.l[0]), "=l" (r.l[1]), "=r" (r.h)
+// 		: "l" (x.l[0]), "l" (x.l[1]), "r" (x.h),
+// 		  "l" (y.l[0]), "l" (y.l[1]), "r" (y.h));
+// #elif (PRM_COUNT == 6)
+// 	asm ("{\n\t"
+// 		"sub.cc.u64 %0, %3, %6;\n\t"
+// 		"sub.cc.u64 %1, %4, %7;\n\t"
+// 		"subc.s64 %2, %5, %8;\n\t"
+// 		"}"
+// 		: "=l" (r.l[0]), "=l" (r.l[1]), "=l" (r.h)
+// 		: "l" (x.l[0]), "l" (x.l[1]), "l" (x.h),
+// 		  "l" (y.l[0]), "l" (y.l[1]), "l" (y.h));
 #else
 	bool carry = false;
 	for (sz_t i = 0; i < BIG_LSIZE; ++i) r.l[i] = _subcc(x.l[i], y.l[i], &carry);

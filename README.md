@@ -7,6 +7,10 @@ Generalized Fermat Prime search program
 -->
 ## About
 
+<p align="left">
+	<img width="20%" src="Developed-By-a-Human-Not-By-AI-Badge-black.svg">
+</p>
+
 **genefer** is a multithreaded application on CPU and an [OpenCL™](https://www.khronos.org/opencl/) application on GPU.  
 It performs a fast probable primality test for numbers of the form *b*<sup>2<sup>*n*</sup></sup>&nbsp;+&nbsp;1 ([Generalized Fermat Numbers](https://genefer.great-site.net/)) using a [Fermat test](https://en.wikipedia.org/wiki/Fermat_primality_test).  
 A slower [deterministic primality test](https://pubs.ams.org/journals/mcom/1975-29-130/S0025-5718-1975-0384673-1) is also available.  
@@ -17,6 +21,9 @@ Yves Gallot implemented a new test based on right-angle convolution in [Proth.ex
 
 It implements an [Efficient Modular Exponentiation Proof Scheme](https://arxiv.org/abs/2209.15623) discovered by Darren Li.
 The test is validated with [Gerbicz - Li](https://www.mersenneforum.org/showthread.php?t=22510) error checking and a proof is generated with ([Pietrzak - Li](https://eprint.iacr.org/2018/627.pdf)) algorithm. Thanks to the Verifiable Delay Function, distributed projects run at twice the speed of double-checked calculations.  
+
+A packed-digit representation is applied to NTT multiplication. The number of primes can range from 2 to 7, and the packing factor can be 1, 2 or 4.  
+See Johannes-Rudolf David's [Vibefer](https://github.com/JohannesDav/Vibefer) project. He discovered (rediscovered?) this method with the help of AI agents.  
 
 Any number of the form *b*<sup>2<sup>*n*</sup></sup>&nbsp;+&nbsp;1 such that 1024&nbsp;&le;&nbsp;*b*&nbsp;<&nbsp;2,000,000,000 and 12&nbsp;&le;&nbsp;*n*&nbsp;&le;&nbsp;23 can be tested on GPU.  
 On CPU, the code is optimized for PrimeGrid tests and the current limits are *b*&nbsp;=&nbsp;2000M (*n*&nbsp;=&nbsp;12, 13, 14, 15), *b*&nbsp;~&nbsp;1500M (*n*&nbsp;=&nbsp;16), 1000M (*n*&nbsp;=&nbsp;17, 18), 70M (*n*&nbsp;=&nbsp;19), 55M (*n*&nbsp;=&nbsp;20), 45M (*n*&nbsp;=&nbsp;21), 35M (*n*&nbsp;=&nbsp;22), 25M (*n*&nbsp;=&nbsp;23).  

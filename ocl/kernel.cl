@@ -3307,6 +3307,18 @@ INLINE pck_type extract_shift(big_type * const f, const ulong8 base_const)
 
 	return (pck_type)(int_128_madi(base2, r1, r0));
 #endif
+
+	// const int base_shl_32 = (int)(base_const.s2 >> 32);
+	// const uint_32 base_32 = (uint_32)(base_const.s3), base_inv_32 = (uint_32)(base_const.s3 >> 32);
+
+	// const int base2_shl_64 = (int)(base_const.s2);
+	// const uint_64 base2_64 = (uint_64)(base_const.s0);
+	// const uint_64 base2 = base2_64 >> base2_shl_64;
+
+	// const int_64 r0 = big_div_rem32x2(f, base_32, base_inv_32, base_shl_32);
+	// const int_64 r1 = big_div_rem32x2(f, base_32, base_inv_32, base_shl_32);
+
+	// return (pck_type)(int_128_madi(base2, r1, r0));
 }
 
 INLINE uint_32 div_rem(int_128 * const x, const int s)	// s != 0

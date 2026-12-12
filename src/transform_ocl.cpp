@@ -79,11 +79,16 @@ transform * transform::create_ocl(const uint32_t b, const uint32_t m, const bool
 	// }
 	// exit(0);
 
+	// size_t prm_count; int lpck_factor; get_best_param_set(4500, 12, prm_count, lpck_factor, true); exit(0);
+
 	// const int lpck_factor = 2;
-	// const size_t prm_count = 8;
+	// const size_t prm_count = 6;
+
+	// 6.4: 16: 4164607, 17: 3818961, 18: 3502003, 19: 3211351, 20: 2944821, 21: 2700413, 22: 2476290, 23: 2270768
 
 	// double p_2 = double(Mod::P[0]) / 2; for (size_t K = 2; K <= prm_count; ++K) p_2 *= double(Mod::P[K - 1]);
-	// std::cout << prm_count << ", " << (1u << lpck_factor) << ": " << get_base_max(m, 1u << lpck_factor, p_2) << std::endl;
+	// for (uint32_t m = 16; m <= 23; ++m) std::cout << m << ": " << get_base_max(m, 1u << lpck_factor, p_2) << std::endl;
+	// exit(0);
 
 	size_t prm_count; int lpck_factor; get_best_param_set(b, m, prm_count, lpck_factor);
 	// std::cout << prm_count << ", " << (1u << lpck_factor) << ": " << std::endl;

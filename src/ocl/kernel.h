@@ -2424,35 +2424,70 @@ static const char * const src_ocl_kernel = \
 "\n" \
 "INLINE uint_96 uint_96_add(const uint_96 a, const uint_96 b)\n" \
 "{\n" \
-"	uint_96 r; r.l = a.l + b.l; r.h = a.h + b.h + ((r.l < b.l) ? 1: 0);\n" \
+"	uint_96 r;\n" \
+"#if defined(PTX_ASM)\n" \
+"	asm (\"{\\n\\t\"\n" \
+"		\"add.cc.u64 %0, %2, %4;\\n\\t\"\n" \
+"		\"addc.u32 %1, %3, %5;\\n\\t\"\n" \
+"		\"}\"\n" \
+"		: \"=l\" (r.l), \"=r\" (r.h)\n" \
+"		: \"l\" (a.l), \"r\" (a.h),\n" \
+"		  \"l\" (b.l), \"r\" (b.h));\n" \
+"#else\n" \
+"	r.l = a.l + b.l; r.h = a.h + b.h + ((r.l < b.l) ? 1: 0);\n" \
+"#endif\n" \
 "	return r;\n" \
 "}\n" \
 "\n" \
 "INLINE uint_96 uint_96_sub(const uint_96 a, const uint_96 b)\n" \
 "{\n" \
-"	uint_96 r; r.l = a.l - b.l; r.h = a.h - b.h - ((a.l < b.l) ? 1: 0);\n" \
-"	return r;\n" \
-"}\n" \
-"\n" \
-"INLINE uint_96 uint_96_addcc(const uint_96 a, const uint_96 b, uint_32 * const carry)\n" \
-"{\n" \
-"	uint_96 r; r.l = a.l + b.l;\n" \
-"	const uint_64 h = a.h + (uint_64)(b.h) + ((r.l < b.l) ? 1: 0);\n" \
-"	r.h = (uint_32)(h);\n" \
-"	(*carry) = (uint_32)(h >> 32);\n" \
+"	uint_96 r;\n" \
+"#if defined(PTX_ASM)\n" \
+"	asm (\"{\\n\\t\"\n" \
+"		\"sub.cc.u64 %0, %2, %4;\\n\\t\"\n" \
+"		\"subc.u32 %1, %3, %5;\\n\\t\"\n" \
+"		\"}\"\n" \
+"		: \"=l\" (r.l), \"=r\" (r.h)\n" \
+"		: \"l\" (a.l), \"r\" (a.h),\n" \
+"		  \"l\" (b.l), \"r\" (b.h));\n" \
+"#else\n" \
+"	r.l = a.l - b.l; r.h = a.h - b.h - ((a.l < b.l) ? 1: 0);\n" \
+"#endif\n" \
 "	return r;\n" \
 "}\n" \
 "\n" \
 "INLINE uint_96 uint_96_add32(const uint_96 a, const uint_32 b)\n" \
 "{\n" \
-"	uint_96 r; r.l = a.l + b; r.h = a.h + ((r.l < b) ? 1: 0);\n" \
-"	return r;\n" \
+"	uint_96 b96; b96.l = b; b96.h = 0;\n" \
+"	return uint_96_add(a, b96);\n" \
 "}\n" \
 "\n" \
 "INLINE uint_96 uint_96_sub32(const uint_96 a, const uint_32 b)\n" \
 "{\n" \
-"	uint_96 r; r.l = a.l - b; r.h = a.h - ((a.l < b) ? 1: 0);\n" \
-"	return r;\n" \
+"	uint_96 b96; b96.l = b; b96.h = 0;\n" \
+"	return uint_96_sub(a, b96);\n" \
+"}\n" \
+"\n" \
+"INLINE void uint_192_add(uint_96 * const yh, uint_96 * const yl, const uint_96 xh, const uint_96 xl)\n" \
+"{\n" \
+"	uint_64 x0 = xl.l, x1 = xl.h | (xh.l << 32), x2 = (xh.l >> 32) | ((uint_64)(xh.h) << 32);\n" \
+"	uint_64 y0 = yl->l, y1 = yl->h | (yh->l << 32), y2 = (yh->l >> 32) | ((uint_64)(yh->h) << 32);\n" \
+"#if defined(PTX_ASM)\n" \
+"	asm (\"{\\n\\t\"\n" \
+"		\"add.cc.u64 %0, %0, %3;\\n\\t\"\n" \
+"		\"addc.cc.u64 %1, %1, %4;\\n\\t\"\n" \
+"		\"addc.u64 %2, %2, %5;\\n\\t\"\n" \
+"		\"}\"\n" \
+"		: \"+l\" (y0), \"+l\" (y1), \"+l\" (y2)\n" \
+"		: \"l\" (x0), \"l\" (x1), \"l\" (x2));\n" \
+"#else\n" \
+"	bool carry = false;\n" \
+"	y0 = _addcc(y0, x0, &carry);\n" \
+"	y1 = _addcc(y1, x1, &carry);\n" \
+"	y2 += x2 + (carry ? 1: 0);\n" \
+"#endif\n" \
+"	yl->l = y0; yl->h = (uint_32)(y1);\n" \
+"	yh->l = (y1 >> 32) | (y2 << 32); yh->h = (uint_32)(y2 >> 32);\n" \
 "}\n" \
 "\n" \
 "INLINE bool uint_96_gt(const uint_96 a, const uint_96 b)\n" \
@@ -2528,7 +2563,7 @@ static const char * const src_ocl_kernel = \
 "INLINE void _udiv96(uint_96 * const q, uint_96 * const r, const uint_96 u1, const uint_96 u0, const uint_96 d, const uint_96 v)\n" \
 "{\n" \
 "	uint_96 q1, q0 = uint_96_mul_wide(u1, v, &q1);\n" \
-"	uint_32 carry; q0 = uint_96_addcc(q0, u0, &carry); q1 = uint_96_add(q1, u1); q1 = uint_96_add32(q1, carry + 1);\n" \
+"	uint_192_add(&q1, &q0, u1, u0); q1 = uint_96_add32(q1, 1);\n" \
 "\n" \
 "	uint_96 t = uint_96_sub(u0, uint_96_mul(q1, d));\n" \
 "	if (uint_96_gt(t, q0)) { t = uint_96_add(t, d); q1 = uint_96_sub32(q1, 1); }\n" \
@@ -2582,7 +2617,18 @@ static const char * const src_ocl_kernel = \
 "INLINE int_128 int_128_add_i64(const int_128 x, const int_64 y)\n" \
 "{\n" \
 "	const uint_64 l = (uint_64)(y); const int_64 h = (y < 0) ? -1 : 0;\n" \
-"	int_128 r; r.l = x.l + l; r.h = x.h + h + ((r.l < l) ? 1: 0);\n" \
+"	int_128 r;\n" \
+"#if defined(PTX_ASM)\n" \
+"	asm (\"{\\n\\t\"\n" \
+"		\"add.cc.u64 %0, %2, %4;\\n\\t\"\n" \
+"		\"addc.s64 %1, %3, %5;\\n\\t\"\n" \
+"		\"}\"\n" \
+"		: \"=l\" (r.l), \"=l\" (r.h)\n" \
+"		: \"l\" (x.l), \"l\" (x.h),\n" \
+"		  \"l\" (l), \"l\" (h));\n" \
+"#else\n" \
+"	r.l = x.l + l; r.h = x.h + h + ((r.l < l) ? 1: 0);\n" \
+"#endif\n" \
 "	return r;\n" \
 "}\n" \
 "\n" \
@@ -2733,7 +2779,17 @@ static const char * const src_ocl_kernel = \
 "\n" \
 "INLINE int_96 int_96_neg(const int_96 a)\n" \
 "{\n" \
-"	int_96 r; r.l = -a.l; r.h = -a.h - ((0 < a.l) ? 1: 0);\n" \
+"	int_96 r;\n" \
+"#if defined(PTX_ASM)\n" \
+"	asm (\"{\\n\\t\"\n" \
+"		\"sub.cc.u64 %0, 0, %2;\\n\\t\"\n" \
+"		\"subc.s32 %1, 0, %3;\\n\\t\"\n" \
+"		\"}\"\n" \
+"		: \"=l\" (r.l), \"=r\" (r.h)\n" \
+"		: \"l\" (a.l), \"r\" (a.h));\n" \
+"#else\n" \
+"	r.l = -a.l; r.h = -a.h - ((0 < a.l) ? 1: 0);\n" \
+"#endif\n" \
 "	return r;\n" \
 "}\n" \
 "\n" \
@@ -2845,7 +2901,25 @@ static const char * const src_ocl_kernel = \
 "		: \"=l\" (r.l[0]), \"=l\" (r.h)\n" \
 "		: \"l\" (x.l[0]), \"l\" (x.h),\n" \
 "		  \"l\" (y.l[0]), \"l\" (y.h));\n" \
-"#else	// TODO 6, 8\n" \
+"#elif (PRM_COUNT == 5)\n" \
+"	asm (\"{\\n\\t\"\n" \
+"		\"add.cc.u64 %0, %3, %6;\\n\\t\"\n" \
+"		\"addc.cc.u64 %1, %4, %7;\\n\\t\"\n" \
+"		\"addc.s32 %2, %5, %8;\\n\\t\"\n" \
+"		\"}\"\n" \
+"		: \"=l\" (r.l[0]), \"=l\" (r.l[1]), \"=r\" (r.h)\n" \
+"		: \"l\" (x.l[0]), \"l\" (x.l[1]), \"r\" (x.h),\n" \
+"		  \"l\" (y.l[0]), \"l\" (y.l[1]), \"r\" (y.h));\n" \
+"#elif (PRM_COUNT == 6)\n" \
+"	asm (\"{\\n\\t\"\n" \
+"		\"add.cc.u64 %0, %3, %6;\\n\\t\"\n" \
+"		\"addc.cc.u64 %1, %4, %7;\\n\\t\"\n" \
+"		\"addc.s64 %2, %5, %8;\\n\\t\"\n" \
+"		\"}\"\n" \
+"		: \"=l\" (r.l[0]), \"=l\" (r.l[1]), \"=l\" (r.h)\n" \
+"		: \"l\" (x.l[0]), \"l\" (x.l[1]), \"l\" (x.h),\n" \
+"		  \"l\" (y.l[0]), \"l\" (y.l[1]), \"l\" (y.h));\n" \
+"#else\n" \
 "	bool carry = false;\n" \
 "	for (sz_t i = 0; i < BIG_LSIZE; ++i) r.l[i] = _addcc(x.l[i], y.l[i], &carry);\n" \
 "	r.h = x.h + y.h + (carry ? 1: 0);\n" \
@@ -2878,6 +2952,24 @@ static const char * const src_ocl_kernel = \
 "		: \"=l\" (r.l[0]), \"=l\" (r.h)\n" \
 "		: \"l\" (x.l[0]), \"l\" (x.h),\n" \
 "		  \"l\" (y.l[0]), \"l\" (y.h));\n" \
+"#elif (PRM_COUNT == 5)\n" \
+"	asm (\"{\\n\\t\"\n" \
+"		\"sub.cc.u64 %0, %3, %6;\\n\\t\"\n" \
+"		\"subc.cc.u64 %1, %4, %7;\\n\\t\"\n" \
+"		\"subc.s32 %2, %5, %8;\\n\\t\"\n" \
+"		\"}\"\n" \
+"		: \"=l\" (r.l[0]), \"=l\" (r.l[1]), \"=r\" (r.h)\n" \
+"		: \"l\" (x.l[0]), \"l\" (x.l[1]), \"r\" (x.h),\n" \
+"		  \"l\" (y.l[0]), \"l\" (y.l[1]), \"r\" (y.h));\n" \
+"#elif (PRM_COUNT == 6)\n" \
+"	asm (\"{\\n\\t\"\n" \
+"		\"sub.cc.u64 %0, %3, %6;\\n\\t\"\n" \
+"		\"subc.cc.u64 %1, %4, %7;\\n\\t\"\n" \
+"		\"subc.s64 %2, %5, %8;\\n\\t\"\n" \
+"		\"}\"\n" \
+"		: \"=l\" (r.l[0]), \"=l\" (r.l[1]), \"=l\" (r.h)\n" \
+"		: \"l\" (x.l[0]), \"l\" (x.l[1]), \"l\" (x.h),\n" \
+"		  \"l\" (y.l[0]), \"l\" (y.l[1]), \"l\" (y.h));\n" \
 "#else\n" \
 "	bool carry = false;\n" \
 "	for (sz_t i = 0; i < BIG_LSIZE; ++i) r.l[i] = _subcc(x.l[i], y.l[i], &carry);\n" \

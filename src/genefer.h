@@ -102,8 +102,7 @@ private:
 		{
 			const size_t cache_size = _transform->getCacheSize();	//, mem_size = _transform->getMemSize();
 			std::ostringstream ss;
-			// if (full) ss << ", data size: " << std::setprecision(3) << cache_size / (1024 * 1024.0) << "/" << mem_size / (1024 * 1024.0) << " MB";
-			if (full) ss << ", data size: " << std::setprecision(3) << cache_size / (1024 * 1024.0) << " MB";
+			if (full) ss << ", data size: " << std::setprecision(3) << cache_size / (1024 * 1024.0) << "/" << mem_size / (1024 * 1024.0) << " MB";
 			ss << "." << std::endl;
 			pio::print(ss.str());
 		}
@@ -120,8 +119,7 @@ private:
 		{
 			const size_t cache_size = _transform->getCacheSize();	//, mem_size = _transform->getMemSize();
 			std::ostringstream ss; ss << "Using " << ttype << " implementation, " << nthreads << " thread(s)";
-			// if (full) ss << ", data size: " << std::setprecision(3) << cache_size / (1024 * 1024.0) << "/" << mem_size / (1024 * 1024.0) << " MB";
-			if (full) ss << ", data size: " << std::setprecision(3) << cache_size / (1024 * 1024.0) << " MB";
+			if (full) ss << ", data size: " << std::setprecision(3) << cache_size / (1024 * 1024.0) << "/" << mem_size / (1024 * 1024.0) << " MB";
 			ss << "." << std::endl;
 			pio::print(ss.str());
 		}

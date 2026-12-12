@@ -416,6 +416,14 @@ public:
 		src << "#define CHUNK256\t" << CHUNK256 << std::endl;
 		src << "#define CHUNK1024\t" << CHUNK1024 << std::endl;
 
+		if ((prm_count == 6) && (pck_factor == 4))
+		{
+			const uint64_t base2 = b * uint64_t(b);
+			const __uint128_t base4 = base2 * __uint128_t(base2);	// must be in 64/95-bit
+			const uint64_t base4_h = uint64_t(base4 >> 64);
+			if ((base4_h > 0) && (base4_h < (1u << 31))) { src << "#define DIVREM96\t1" << std::endl; }
+		}
+
 #if defined(CHECK_RADIX4_FUNCTIONS)
 		src << "#define SHORT_FUNC\t" << 1 << std::endl;
 #endif

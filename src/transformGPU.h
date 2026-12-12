@@ -332,7 +332,6 @@ template<int LN>
 class transformGPU : public transform
 {
 private:
-	static const size_t Reg_w = 0, Reg_mul = 1, Reg0 = 2;
 	const size_t _prm_count, _pck_factor, _reg_count;
 	const uint32_t _base;
 	ZP * const _buf = nullptr;

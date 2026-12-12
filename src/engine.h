@@ -192,7 +192,7 @@ private:
 		_setKernelArg(kernel, 1, sizeof(cl_mem), &_carry);
 
 		const uint32_t base = _base; const uint64_t base2 = base * uint64_t(base);
-		const int base_shl_32 = __builtin_clzl(base);
+		const int base_shl_32 = __builtin_clz(base);
 		const uint32_t base_32 = base << base_shl_32;	// 2^32/2 <= base_32 < 2^32
 		const uint32_t base_inv_32 = uint32_t((uint32_t(-1) | (uint64_t(~base_32) << 32)) / base_32);
 
@@ -200,29 +200,33 @@ private:
 		const uint64_t base2_64 = base2 << base2_shl_64;	// 2^64/2 <= base2_64 < 2^64
 		const uint64_t base2_inv_64 = uint64_t((uint64_t(-1) | (__uint128_t(~base2_64) << 64)) / base2_64);
 
-		const __uint128_t base4 = base2 * __uint128_t(base2);	// 95-bit
-		const uint32_t base4_h = uint32_t(base4 >> 64);
-		const int base4_shl_96 = __builtin_clzl(base4_h);
-		const __uint128_t base4_96 = base4 << base4_shl_96;	// 2^96/2 <= base4_96 < 2^96
-
-		mpz_t beta, ds, t; mpz_inits(beta, ds, t, nullptr);
-		mpz_set_ui(beta, 1); mpz_mul_2exp(beta, beta, 96);
-		mpz_set_ui(ds, uint_32(base4_96 >> 64));
-		mpz_mul_2exp(ds, ds, 32); mpz_add_ui(ds, ds, uint_32(base4_96 >> 32));
-		mpz_mul_2exp(ds, ds, 32); mpz_add_ui(ds, ds, uint_32(base4_96));
-		mpz_set(t, beta); mpz_mul(t, t, t); mpz_sub_ui(t, t, 1); mpz_fdiv_q(t, t, ds); mpz_sub(t, t, beta);
-
-		cl_ulong8 base_const;
+		cl_ulong8 base_const{};
 		base_const.s[0] = base2_64;
 		base_const.s[1] = base2_inv_64;
 		base_const.s[2] = uint32_t(base2_shl_64) | (uint64_t(base_shl_32) << 32);
 		base_const.s[3] = uint32_t(base_32) | (uint64_t(base_inv_32) << 32);
-		base_const.s[4] = uint32_t(base4_96 >> 64) | (uint64_t(base4_shl_96) << 32);
-		base_const.s[5] = uint64_t(base4_96);
-		base_const.s[6] = uint32_t(t->_mp_d[1]);
-		base_const.s[7] = uint64_t(t->_mp_d[0]);
 
-		mpz_clears(beta, ds, t, nullptr);
+		const __uint128_t base4 = base2 * __uint128_t(base2);	// 95-bit
+		const uint64_t base4_h = uint64_t(base4 >> 64);
+		if ((_prm_count == 6) && (_pck_factor == 4) && (base4_h > 0) && (base4_h < (1u << 31)))
+		{
+			const int base4_shl_96 = __builtin_clz(uint32_t(base4_h));
+			const __uint128_t base4_96 = base4 << base4_shl_96;	// 2^96/2 <= base4_96 < 2^96
+
+			mpz_t beta, ds, t; mpz_inits(beta, ds, t, nullptr);
+			mpz_set_ui(beta, 1); mpz_mul_2exp(beta, beta, 96);
+			mpz_set_ui(ds, uint_32(base4_96 >> 64));
+			mpz_mul_2exp(ds, ds, 32); mpz_add_ui(ds, ds, uint_32(base4_96 >> 32));
+			mpz_mul_2exp(ds, ds, 32); mpz_add_ui(ds, ds, uint_32(base4_96));
+			mpz_set(t, beta); mpz_mul(t, t, t); mpz_sub_ui(t, t, 1); mpz_fdiv_q(t, t, ds); mpz_sub(t, t, beta);
+
+			base_const.s[4] = uint32_t(base4_96 >> 64) | (uint64_t(base4_shl_96) << 32);
+			base_const.s[5] = uint64_t(base4_96);
+			base_const.s[6] = uint32_t(t->_mp_d[1]);
+			base_const.s[7] = uint64_t(t->_mp_d[0]);
+
+			mpz_clears(beta, ds, t, nullptr);
+		}
 
 		_setKernelArg(kernel, 2, sizeof(cl_ulong8), &base_const);
 

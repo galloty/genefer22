@@ -541,7 +541,7 @@ public:
 	{
 		const size_t n = size_t(1) << LN;
 		const size_t prm_count = _prm_count, reg_count = _reg_count;
-		const size_t num_regs = (nregs != 0) ? nregs : reg_count - Reg0;
+		const size_t num_regs = (nregs != 0) ? nregs : reg_count;
 		ZP * const buf = _buf;
 
 		int kind = 0; if (!cfile.read(reinterpret_cast<char *>(&kind), sizeof(kind))) return false;
@@ -566,7 +566,7 @@ public:
 	{
 		const size_t n = size_t(1) << LN;
 		const size_t prm_count = _prm_count, reg_count = _reg_count;
-		const size_t num_regs = (nregs != 0) ? nregs : reg_count - Reg0;
+		const size_t num_regs = (nregs != 0) ? nregs : reg_count;
 		ZP * const buf = _buf;
 
 		const int kind = static_cast<int>(getKind());

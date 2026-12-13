@@ -77,7 +77,7 @@ public:
 	parallel(T * const transform, const size_t num_threads) : _transform(transform), _num_threads(num_threads),
 		_tasks((task *)align_new(64 * sizeof(task), 64))	// a single cache line
 	{
-		for (size_t i = 0; i < num_threads; ++i) { std::thread t = std::thread(&parallel::work, this, i); _threads[i].swap(t); }
+		for (size_t i = 0; i < num_threads; ++i) { _tasks[i].set(EFunction::None); std::thread t = std::thread(&parallel::work, this, i); _threads[i].swap(t); }
 
 		set_alive(true);
 	}

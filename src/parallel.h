@@ -10,8 +10,6 @@ Please give feedback to the authors if improvement is realized. It is distribute
 #include <thread>
 #include <atomic>
 
-#include "alignment.h"
-
 inline void PAUSE()
 {
 #if defined(__aarch64__)
@@ -56,7 +54,7 @@ private:
 
 	T * const _transform;
 	const size_t _num_threads;
-	task * const _tasks;
+	alignas(64) task _tasks[64];
 	std::atomic_bool _alive = false;
 	std::thread _threads[64];
 
@@ -74,8 +72,7 @@ private:
 	}
 
 public:
-	parallel(T * const transform, const size_t num_threads) : _transform(transform), _num_threads(num_threads),
-		_tasks((task *)align_new(64 * sizeof(task), 64))	// a single cache line
+	parallel(T * const transform, const size_t num_threads) : _transform(transform), _num_threads(num_threads)
 	{
 		for (size_t i = 0; i < num_threads; ++i) { std::thread t = std::thread(&parallel::work, this, i); _threads[i].swap(t); }
 
@@ -97,8 +94,6 @@ public:
 			std::thread & t = _threads[i];
 			if (t.joinable()) t.join();
 		}
-
-		align_delete((void *)_tasks);
 	}
 
 	void exec(const size_t i, const EFunction fn)

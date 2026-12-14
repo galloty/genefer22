@@ -114,15 +114,21 @@ public:
 	{
 		const size_t n = size_t(1) << ln;
 
-		for (size_t s = 1; s < n / 2; s *= 2)	// TODO opt
+		ZP sr_2s = _primroot_n(uint32_t(n), k);
+		for (size_t s = n / 4; s >= 1; s /= 2)
 		{
-			const ZP r_s = _primroot_n(uint32_t(4 * s), k);
+			ZP sr_s = mul(sr_2s, sr_2s, k);
+
+			ZP t_j = sr_2s;
 			for (size_t j = 0; j < s; ++j)
 			{
-				const size_t sj = s + j, sji = s + (s - j - 1);
-				const size_t e = _bitrev(j, 2 * s) + 1;
-				w[n / 2 + sji] = w[sj] = _pow(r_s, e, k);
+				const size_t jr = _bitrev(j, s);
+				const size_t sj = s + jr, sji = s + (s - jr - 1);
+				w[n / 2 + sji] = w[sj] = t_j;
+				t_j = mul(t_j, sr_s, k);
 			}
+
+			sr_2s = sr_s;
 		}
 	}
 };

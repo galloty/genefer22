@@ -3437,17 +3437,23 @@ INLINE void carry_2(__global ZP * restrict const zi, const __local big_type * co
 	const ulong8 base_const, const sz_t lid)
 {
 	big_type f = (lid != 0) ? cl[lid - 1] : big_zero();
-	for (size_t j = 0; j < CARRY_LENGTH - 1; ++j)
+	for (size_t j = 0; j < 2; ++j)
 	{
+		// j = 0: |f| < 2 * N * (B - 1) + (B - 1) < B^2, j = 1: |f| < B + (B - 1), j = 2: |f| <= 1
 		f = big_add_pck(f, r[j], base_const);
 		const RNS_K u = extract_encode(&f, base_const);
 		if (lid > 0) storeRNS_K(&zi[j], u); else storeRNS_K_pck(&zi[j], r[j]);
 	}
 
-	f = big_add_pck(f, r[CARRY_LENGTH - 1], base_const);
+	f = big_add_pck(f, r[2], base_const);
 	const RNS_K u = extract_encode_last(f, base_const);
-	storeRNS_K(&zi[CARRY_LENGTH - 1], u);
-	if (lid > 0) storeRNS_K(&zi[CARRY_LENGTH - 1], u); else storeRNS_K_pck(&zi[CARRY_LENGTH - 1], r[CARRY_LENGTH - 1]);
+	if (lid > 0) storeRNS_K(&zi[2], u); else storeRNS_K_pck(&zi[2], r[2]);
+
+	for (size_t j = 3; j < CARRY_LENGTH; ++j)
+	{
+		const RNS_K u = encode(r[j]);
+		if (lid > 0) storeRNS_K(&zi[j], u); else storeRNS_K_pck(&zi[j], r[j]);
+	}
 }
 
 __kernel __attribute__((reqd_work_group_size(CARRY_WG_SZ, 1, 1)))
@@ -3488,18 +3494,23 @@ void carry_complete(__global ZP * restrict const z, __global const big_type * re
 	__global ZP * restrict const zi = &z[CARRY_LENGTH * CARRY_WG_SZ * id];
 
 	// assert CARRY_LENGTH = 4
-	pck_type y[4]; loadRNS_K_pck4(y, zi);
+	pck_type r[4]; loadRNS_K_pck4(r, zi);
 
 	big_type f = carry[((id == 0) ? (N_SZ / CARRY_LENGTH / CARRY_WG_SZ) : id) - 1];
 	if (id == 0) f = big_neg(f);
-	for (sz_t j = 0; j < CARRY_LENGTH - 1; ++j)
+	for (sz_t j = 0; j < 2; ++j)
 	{
-		f = big_add_pck(f, y[j], base_const);
+		f = big_add_pck(f, r[j], base_const);
 		storeRNS_K(&zi[j], extract_encode(&f, base_const));
 	}
 
-	f = big_add_pck(f, y[CARRY_LENGTH - 1], base_const);
-	storeRNS_K(&zi[CARRY_LENGTH - 1], extract_encode_last(f, base_const));
+	f = big_add_pck(f, r[2], base_const);
+	storeRNS_K(&zi[2], extract_encode_last(f, base_const));
+
+	for (size_t j = 3; j < CARRY_LENGTH; ++j)
+	{
+		storeRNS_K(&zi[j], encode(r[j]));
+	}
 }
 
 __kernel __attribute__((reqd_work_group_size(CARRY_WG_SZ, 1, 1)))

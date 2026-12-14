@@ -10,17 +10,32 @@ Please give feedback to the authors if improvement is realized. It is distribute
 
 #include "transformGPU.h"
 
-inline uint_32 get_base_max(const uint32_t m, const size_t pck_factor, const double P_2)
+inline void get_base_min_max(uint_32 & base_min, uint_32 & base_max, const size_t K, const uint32_t m, const size_t pck_factor, const double P_2)
 {
 	// const int 2^n = 2^m / pck_factor;
 	const size_t N = (1u << m) / pck_factor;
 
-	// N * base_pck^2 < P_2
-	const double base_pck_max = std::sqrt(P_2 / N);
+	// Let K be the number of primes, B = base^pck_factor,
+	// l be the output of the CRT and f be the sum including duplication and carry. We have the conditions:
+	//  - l <= N * (B - 1)^2 < P_2
+	//  - f = 2 * l + f / B < {(2^32)^K} / 2
+	// If l <= N * (B - 1)^2 then f <= 2 * N * (B - 1)^2 / (1 - 1 / B) = 2 * N * (B - 1) * B.
+	// The second condition is
+	// - 2 * N * (B - 1) * B < {(2^32)^K} / 2
+	// We must have:
+	// - B < sqrt(P_2 / N) + 1
+	// - B < sqrt({(2^32)^K} / {4*N})
+	// The max remainder at the end of the first carry stage is r = f / B <= 2 * N * (B - 1).
+	// If r + B - 1 < B^2 then the next remainders satisfie the conditions r' < B, r" < 2.
+	// If 2 * N <= B then r <= 2 * N * (B - 1) => r <= B^2 - B.
 
-	// base_pck = base^pck_factor
-	const double base_max = std::pow(base_pck_max, 1.0 / pck_factor);
-	return (base_max >= 2000000000u) ? 2000000000u : uint_32(base_max);
+	const double B_cond1 = std::sqrt(P_2 / N) + 1, B_cond2 = std::sqrt(std::pow(2.0, 32 * K) / (4 * N));
+	const double B_max = std::min(B_cond1, B_cond2);
+	const double B_min = 2.0 * N;
+
+	const double b_max = std::pow(B_max, 1.0 / pck_factor), b_min = std::pow(B_min, 1.0 / pck_factor);
+	base_max = (b_max >= 2000000000u) ? 2000000000u : uint_32(b_max);
+	base_min = (b_min <= 2u) ? 2u : uint_32(b_min);
 }
 
 inline int get_ls_max(const size_t K)
@@ -31,7 +46,7 @@ inline int get_ls_max(const size_t K)
 
 inline void get_best_param_set(const uint32_t b, const uint32_t m, size_t & prm_count, int & lpck_factor, const bool verbose = false)
 {
-	struct S { size_t K; int ls; uint_32 base_max; uint64_t c_ntt, c_crt; };
+	struct S { size_t K; int ls; uint_32 base_min; uint_32 base_max; uint64_t c_ntt, c_crt; };
 	std::vector<S> vec;
 
 	double p_2 = double(Mod::P[0]) / 2;
@@ -42,12 +57,12 @@ inline void get_best_param_set(const uint32_t b, const uint32_t m, size_t & prm_
 		for (int ls = 0; ls <= get_ls_max(K); ++ls)
 		{
 			const int ln = int(m) - ls;
-			const uint_32 base_max = get_base_max(m, 1u << ls, p_2);
-			if (base_max >= b)
+			uint_32 base_min, base_max; get_base_min_max(base_min, base_max, K, m, 1u << ls, p_2);
+			if ((base_min <= b) && (b <= base_max))
 			{
 				const uint64_t c_ntt = K * uint64_t(ln) * uint64_t(1u << ln);
 				const uint64_t c_crt = 2 * K * K * uint64_t(1u << ln);	// TODO weight NTT/CRT complexity
-				S s; s.K = K; s.ls = ls; s.base_max = base_max; s.c_ntt = c_ntt; s.c_crt = c_crt; vec.push_back(s);
+				S s; s.K = K; s.ls = ls; s.base_min = base_min; s.base_max = base_max; s.c_ntt = c_ntt; s.c_crt = c_crt; vec.push_back(s);
 			}
 		}
 	}
@@ -58,7 +73,7 @@ inline void get_best_param_set(const uint32_t b, const uint32_t m, size_t & prm_
 	{
 		for (const S & s : vec)
 		{
-			std::cout << s.K << "\t" << (1u << s.ls) << "\t" << s.base_max << "\t" << s.c_ntt << "\t" << s.c_crt
+			std::cout << s.K << "\t" << (1u << s.ls) << "\t" << s.base_min << "\t" << s.base_max << "\t" << s.c_ntt << "\t" << s.c_crt
 				<< "\t" << std::lrint(s.c_crt * 100.0 / (s.c_ntt + s.c_crt)) << "%" << std::endl;
 			if ((s.K == 3) && (s.ls == 0)) break;
 		}
@@ -84,10 +99,12 @@ transform * transform::create_ocl(const uint32_t b, const uint32_t m, const bool
 	// const int lpck_factor = 2;
 	// const size_t prm_count = 6;
 
-	// 6.4: 16: 4164607, 17: 3818961, 18: 3502003, 19: 3211351, 20: 2944821, 21: 2700413, 22: 2476290, 23: 2270768
-
 	// double p_2 = double(Mod::P[0]) / 2; for (size_t K = 2; K <= prm_count; ++K) p_2 *= double(Mod::P[K - 1]);
-	// for (uint32_t m = 16; m <= 23; ++m) std::cout << m << ": " << get_base_max(m, 1u << lpck_factor, p_2) << std::endl;
+	// for (uint32_t m = 14; m <= 23; ++m)
+	// {
+	// 	uint_32 base_min, base_max; get_base_min_max(base_min, base_max, prm_count, m, 1u << lpck_factor, p_2);
+	// 	std::cout << m << ": " << base_min << ", " << base_max << std::endl;
+	// }
 	// exit(0);
 
 	size_t prm_count; int lpck_factor; get_best_param_set(b, m, prm_count, lpck_factor);

@@ -22,7 +22,6 @@ ifdef BOINC
 BOINC_DIR = $(ROOT_DIR)/../boinc
 BOINC_INC = -I$(BOINC_DIR) -I$(BOINC_DIR)/api -I$(BOINC_DIR)/lib
 BOINC_LIB = -L$(BOINC_DIR)/mac_build/build/Deployment -lboinc_api -lboinc -lpthread
-BOINC_LIB_OCL = -lboinc_opencl
 endif
 
 CFLAGS = -Wall -Wextra -Wsign-conversion
@@ -89,4 +88,4 @@ $(EXEC_CPU): $(OBJS_CPU)
 	$(CC) $(FLAGS_CPU) $^ $(GMP_INC) $(GMP_LIB) $(BOINC_LIB) -o $@
 
 $(EXEC_GPU): $(OBJS_GPU)
-	$(CC) $(FLAGS_GPU) $^ $(GMP_INC) $(GMP_LIB) $(BOINC_LIB) $(BOINC_LIB_OCL) $(OCL_LIB) -o $@
+	$(CC) $(FLAGS_GPU) $^ $(GMP_INC) $(GMP_LIB) $(BOINC_LIB) $(OCL_LIB) -o $@

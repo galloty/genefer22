@@ -335,7 +335,7 @@ public:
 #endif
 		}
 
-#if defined(BOINC) && defined(GPU)
+#if defined(BOINC) && defined(GPU) && !defined(__APPLE__)
 		if (bBoinc && !boinc_is_standalone() && !ext_device)
 		{
 			const int err = boinc_get_opencl_ids(argc, argv, 0, &boinc_device_id, &boinc_platform_id);

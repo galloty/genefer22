@@ -9,7 +9,9 @@ Please give feedback to the authors if improvement is realized. It is distribute
 
 #if defined(BOINC)
 #include "boinc_api.h"
+#if !defined(__APPLE__)
 #include "boinc_opencl.h"
+#endif
 #else
 
 // fake BOINC (for testing)

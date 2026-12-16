@@ -410,12 +410,12 @@ public:
 #if defined(USE_WI)
 		src << "#define USE_WI\t" << 1 << std::endl;
 #endif
-		src << "#define BLK32\t" << BLK32 << std::endl;
-		src << "#define BLK64\t" << BLK64 << std::endl;
-		src << "#define BLK128\t" << BLK128 << std::endl;
-		src << "#define BLK256\t" << BLK256 << std::endl;
-		src << "#define BLK512\t" << BLK512 << std::endl;
-		src << "#define BLK1024\t" << BLK1024 << std::endl;
+		src << "#define BLK32\t" << _p_engine->get_blk32() << std::endl;
+		src << "#define BLK64\t" << _p_engine->get_blk64() << std::endl;
+		src << "#define BLK128\t" << _p_engine->get_blk128() << std::endl;
+		src << "#define BLK256\t" << _p_engine->get_blk256() << std::endl;
+		src << "#define BLK512\t" << _p_engine->get_blk512() << std::endl;
+		src << "#define BLK1024\t" << _p_engine->get_blk1024() << std::endl;
 
 		src << "#define CHUNK64\t" << _p_engine->get_chunk64() << std::endl;
 		src << "#define CHUNK256\t" << _p_engine->get_chunk256() << std::endl;

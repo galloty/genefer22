@@ -38,17 +38,6 @@ typedef uint_32		ZP;
 #define LVSIZE	0
 #endif
 
-// Warning: DECLARE_VAR_xx in kernel.cl must be modified if BLKxx = 1 or != 1.
-
-#define BLK32		32		// local size =   4KB, workgroup size =  256 / VSIZE
-#define BLK64		16		// local size =   4KB, workgroup size =  256 / VSIZE
-#define BLK128		8		// local size =   4KB, workgroup size =  256 / VSIZE
-#define BLK256		4		// local size =   4KB, workgroup size =  256 / VSIZE
-#define BLK512		2		// local size =   4KB, workgroup size =  256 / VSIZE
-#define BLK1024		1		// local size =   4KB, workgroup size =  256 / VSIZE
-#define BLK2048		1		// local size =   8KB, workgroup size =  512 / VSIZE
-#define BLK4096		1		// local size =  16KB, workgroup size = 1024 / VSIZE
-
 #define CREATE_KERNEL(name) _##name = create_kernel(#name);
 #define CREATE_TRANSFORM_KERNEL(name) _##name = create_transform_kernel(#name);
 #define CREATE_TRANSFORM_KERNELP(name) _##name = create_transform_kernel(#name, false);
@@ -59,9 +48,9 @@ typedef uint_32		ZP;
 #define DEFINE_FORWARDn(u, v) void forward##u##_##v() { ek(_forward##u##_##v, u / 4 * get_chunk##u(), 4 * VSIZE); }
 #define DEFINE_BACKWARDn(u, v) void backward##u##_##v() { ek(_backward##u##_##v, u / 4 * get_chunk##u(), 4 * VSIZE); }
 
-#define DEFINE_SQUARE(u) void square##u() { ek(_square##u, (u * BLK##u) / (4 * VSIZE), 4 * VSIZE); }
-#define DEFINE_FWDP(u) void fwd##u##p() { ek(_fwd##u##p, (u * BLK##u) / (4 * VSIZE), 4 * VSIZE); }
-#define DEFINE_MUL(u) void mul##u() { ek(_mul##u, (u * BLK##u) / (4 * VSIZE), 4 * VSIZE); }
+#define DEFINE_SQUARE(u) void square##u() { ek(_square##u, (u * get_blk##u()) / (4 * VSIZE), 4 * VSIZE); }
+#define DEFINE_FWDP(u) void fwd##u##p() { ek(_fwd##u##p, (u * get_blk##u()) / (4 * VSIZE), 4 * VSIZE); }
+#define DEFINE_MUL(u) void mul##u() { ek(_mul##u, (u * get_blk##u()) / (4 * VSIZE), 4 * VSIZE); }
 
 #define DEFINE_FORWARDP(u) \
 	void forward##u##p(const int lm) { setTransformArgs(_forward##u, false); forward##u(lm); setTransformArgs(_forward##u);	}
@@ -114,12 +103,21 @@ public:
 		: device(platform, d, verbose), _prm_count(prm_count), _pck_factor(pck_factor), _base(b) {}
 	virtual ~engine() {}
 
-	// local size = VSIZE * 64 * CHUNK64, workgroup size = 64 / 4 * CHUNK64
-	size_t get_chunk64() const { return 4; }
-	// local size = VSIZE * 256 * CHUNK256, workgroup size = 256 / 4 * CHUNK256
-	size_t get_chunk256() const { if (LN <= 18) return 1; else if (LN == 19) return 2; else return 4; }
-	// local size = VSIZE * 1024 * CHUNK1024, workgroup size = 1024 / 4 * CHUNK1024
-	size_t get_chunk1024() const { return 1; }
+	// Warning: DECLARE_VAR_xx in kernel.cl must be modified if BLKxx = 1 or != 1.
+	// BLKxx: local size = xx * BLKxx, workgroup size = xx / VSIZE / 4 * BLKxx
+	size_t get_blk32() const { return 32; }	// local size =  4KB, workgroup size =  256 / VSIZE
+	size_t get_blk64() const { return 16; }	// local size =  4KB, workgroup size =  256 / VSIZE
+	size_t get_blk128() const { return 8; }	// local size =  4KB, workgroup size =  256 / VSIZE
+	size_t get_blk256() const { return 4; }	// local size =  4KB, workgroup size =  256 / VSIZE
+	size_t get_blk512() const { return 2; }	// local size =  4KB, workgroup size =  256 / VSIZE
+	size_t get_blk1024() const { return 1; }	// local size =  4KB, workgroup size =  256 / VSIZE
+	size_t get_blk2048() const { return 1; }	// local size =  8KB, workgroup size =  512 / VSIZE
+	size_t get_blk4096() const { return 1; }	// local size = 16KB, workgroup size = 1024 / VSIZE
+
+	// CHUNKxx: local size = VSIZE * xx * CHUNKxx, workgroup size = xx / 4 * CHUNKxx
+	size_t get_chunk64() const { return 4; }	// local size = VSIZE * 1KB, workgroup size = 64
+	size_t get_chunk256() const { return 4; }	// local size = VSIZE * 4KB, workgroup size = 256
+	size_t get_chunk1024() const { return 1; }	// local size = VSIZE * 4KB, workgroup size = 256
 
 	int get_carry_shift() const { return _carry_shift[LN]; }
 	size_t get_carry_workgroup_size() const { return (size_t(1) << _carry_shift[LN]); }
@@ -138,15 +136,15 @@ public:
 		const size_t n = size_t(1) << LN;
 		const size_t size = _prm_count * n * sizeof(ZP);
 		const size_t reg_size = reg_count * size;
-		const size_t carry_size = n / CARRY_LENGTH * _pck_factor * sizeof(int_32);
+		const size_t carry_max_size = n * _pck_factor * sizeof(int_32), carry_size = carry_max_size / CARRY_LENGTH;
 
 		_z = _createBuffer(CL_MEM_READ_WRITE, reg_size);
 		_zp = _createBuffer(CL_MEM_READ_WRITE, size);
 		_w = _createBuffer(CL_MEM_READ_ONLY, size);
-		_carry = _createBuffer(CL_MEM_READ_WRITE, carry_size);
+		_carry = _createBuffer(CL_MEM_READ_WRITE, carry_max_size);
 
-		_data_size = reg_size + 2 + carry_size;
-		_cache_size = 2 * size;	// z and w/wi, 1 <= s <= n / 4
+		_data_size = reg_size + 2 * size + carry_size;
+		_cache_size = 2 * size;	// z, w/wi for 1 <= s <= n / 4, carry
 	}
 
 	void release_memory()
@@ -498,7 +496,6 @@ public:
 		else if (LN == 15) { forward64_0(); square512(); backward64_0(); }
 		else if (LN == 16) { forward64_0(); square1024(); backward64_0(); }
 		else if (LN == 17) { forward64_0(); square2048(); backward64_0(); }
-		// else if (LN == 17) { forward256_0(); square512(); backward256_0(); }
 		else if (LN == 18) { forward256_0(); square1024(); backward256_0(); }
 		else if (LN == 19) { forward256_0(); square2048(); backward256_0(); }
 		else if (LN == 20) { forward256_0(); square4096(); backward256_0(); }
@@ -520,7 +517,6 @@ public:
 		else if (LN == 15) { forward64_0(); mul512(); backward64_0(); }
 		else if (LN == 16) { forward64_0(); mul1024(); backward64_0(); }
 		else if (LN == 17) { forward64_0(); mul2048(); backward64_0(); }
-		// else if (LN == 17) { forward256_0(); mul512(); backward256_0(); }
 		else if (LN == 18) { forward256_0(); mul1024(); backward256_0(); }
 		else if (LN == 19) { forward256_0(); mul2048(); backward256_0(); }
 		else if (LN == 20) { forward256_0(); mul4096(); backward256_0(); }
@@ -571,7 +567,6 @@ public:
 		else if (LN == 15) { forward64p_0(); fwd512p(); }
 		else if (LN == 16) { forward64p_0(); fwd1024p(); }
 		else if (LN == 17) { forward64p_0(); fwd2048p(); }
-		// else if (LN == 17) { forward256p_0(); fwd512p(); }
 		else if (LN == 18) { forward256p_0(); fwd1024p(); }
 		else if (LN == 19) { forward256p_0(); fwd2048p(); }
 		else if (LN == 20) { forward256p_0(); fwd4096p(); }
@@ -588,7 +583,6 @@ public:
 		_executeKernel(_carry_dup, (1u << LN) / CARRY_LENGTH, 1u << _carry_shift[LN]);
 		_executeKernel(_carry_complete, ((1u << LN) / CARRY_LENGTH) >> _carry_shift[LN]);
 	}
-
 
 	void carry_mul(const uint_32 a)
 	{

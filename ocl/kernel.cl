@@ -2655,27 +2655,12 @@ typedef int_32 pck_type;
 INLINE pck_type loadRNS_K_pck(__global const ZP * restrict const x) { return x[0 * N_SZ]; }
 INLINE void storeRNS_K_pck(__global ZP * restrict const x, const pck_type r) { x[0 * N_SZ] = r; }
 
-INLINE void loadRNS_K_pck4(pck_type y[4], __global const ZP * restrict const x)
-{
-	const ZP4 x4 = load4g(x, 0 * N_SZ / 4);
-	y[0] = x4.s0; y[1] = x4.s1; y[2] = x4.s2; y[3] = x4.s3;
-}
-
 #elif (PCK_FACTOR == 2)
 
 typedef int_64 pck_type;
 
 INLINE pck_type loadRNS_K_pck(__global const ZP * restrict const x) { return (x[0 * N_SZ] | ((pck_type)(x[1 * N_SZ]) << 32)); }
 INLINE void storeRNS_K_pck(__global ZP * restrict const x, const pck_type r) { x[0 * N_SZ] = (ZP)(r); x[1 * N_SZ] = (ZP)(r >> 32); }
-
-INLINE void loadRNS_K_pck4(pck_type y[4], __global const ZP * restrict const x)
-{
-	ZP4 x4[PCK_FACTOR]; for (sz_t l = 0; l < PCK_FACTOR; ++l) x4[l] = load4g(x, l * N_SZ / 4);
-	y[0] = x4[0].s0 | ((int_64)(x4[1].s0) << 32);
-	y[1] = x4[0].s1 | ((int_64)(x4[1].s1) << 32);
-	y[2] = x4[0].s2 | ((int_64)(x4[1].s2) << 32);
-	y[3] = x4[0].s3 | ((int_64)(x4[1].s3) << 32);
-}
 
 #elif (PCK_FACTOR == 4)
 
@@ -2693,15 +2678,6 @@ INLINE void storeRNS_K_pck(__global ZP * restrict const x, const pck_type r)
 {
 	x[0 * N_SZ] = (ZP)(r.l); x[1 * N_SZ] = (ZP)(r.l >> 32);
 	x[2 * N_SZ] = (ZP)(r.h); x[3 * N_SZ] = (ZP)(r.h >> 32);
-}
-
-INLINE void loadRNS_K_pck4(pck_type y[4], __global const ZP * restrict const x)
-{
-	ZP4 x4[PCK_FACTOR]; for (sz_t l = 0; l < PCK_FACTOR; ++l) x4[l] = load4g(x, l * N_SZ / 4);
-	y[0].l = x4[0].s0 | ((uint_64)(x4[1].s0) << 32); y[0].h = x4[2].s0 | ((int_64)(x4[3].s0) << 32);
-	y[1].l = x4[0].s1 | ((uint_64)(x4[1].s1) << 32); y[1].h = x4[2].s1 | ((int_64)(x4[3].s1) << 32);
-	y[2].l = x4[0].s2 | ((uint_64)(x4[1].s2) << 32); y[2].h = x4[2].s2 | ((int_64)(x4[3].s2) << 32);
-	y[3].l = x4[0].s3 | ((uint_64)(x4[1].s3) << 32); y[3].h = x4[2].s3 | ((int_64)(x4[3].s3) << 32);
 }
 
 #endif
@@ -3455,16 +3431,12 @@ void carry_dup(__global ZP * restrict const z, __global big_type * restrict cons
 	__local big_type cl[CARRY_WG_SZ];	// size is CARRY_WG_SZ * PRM_COUNT * 4 bytes. TODO: max size is LN + LBASE
 	pck_type r[CARRY_LENGTH];
 
-	// // assert CARRY_LENGTH = 4
-	// ZP4 x4[PRM_COUNT]; for (sz_t k = 0; k < PRM_COUNT; ++k) x4[k] = load4g(zi, k * N_SZ / 4);
-	// RNS_K y[4]; for (sz_t k = 0; k < PRM_COUNT; ++k) { y[0].r[k] = x4[k].s0; y[1].r[k] = x4[k].s1; y[2].r[k] = x4[k].s2; y[3].r[k] = x4[k].s3; }
 
 	big_type f = big_zero();
 	for (sz_t j = 0; j < CARRY_LENGTH; ++j)
 	{
 		// norm is not converted into Montgomery form such that x[i] * norm is converted out of MF
-		RNS_K yj = loadRNS_K(&zi[j]);
-		big_type l = getK_i(mulmodK(yj, NORM_K()));
+		big_type l = getK_i(mulmodK(loadRNS_K(&zi[j]), NORM_K()));
 		if (dup != 0) l = big_add(l, l);
 		f = big_add(f, l);
 		r[j] = extract_shift(&f, base_const);
@@ -3484,9 +3456,6 @@ void carry_complete(__global ZP * restrict const z, __global const big_type * re
 {
 	const sz_t id = (sz_t)get_global_id(0);
 	__global ZP * restrict const zi = &z[CARRY_LENGTH * CARRY_WG_SZ * id];
-
-	// assert CARRY_LENGTH = 4
-	// pck_type r[4]; loadRNS_K_pck4(r, zi);
 
 	big_type f = carry[((id == 0) ? (N_SZ / CARRY_LENGTH / CARRY_WG_SZ) : id) - 1];
 	if (id == 0) f = big_neg(f);
@@ -3516,14 +3485,10 @@ void mul_scalar(__global ZP * restrict const z, __global big_type * restrict con
 	__local big_type cl[CARRY_WG_SZ];
 	pck_type r[CARRY_LENGTH];
 
-	// assert CARRY_LENGTH = 4
-	ZP4 x4[PRM_COUNT]; for (sz_t k = 0; k < PRM_COUNT; ++k) x4[k] = load4g(zi, k * N_SZ / 4);
-	RNS_K y[4]; for (sz_t k = 0; k < PRM_COUNT; ++k) { y[0].r[k] = x4[k].s0; y[1].r[k] = x4[k].s1; y[2].r[k] = x4[k].s2; y[3].r[k] = x4[k].s3; }
-
 	big_type f = big_zero();
 	for (sz_t j = 0; j < CARRY_LENGTH; ++j)
 	{
-		f = big_add(f, big_mul_u32(getK_i(y[j]), a));
+		f = big_add(f, big_mul_u32(getK_i(loadRNS_K(&zi[j])), a));
 		r[j] = extract_shift(&f, base_const);
 	}
 

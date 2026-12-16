@@ -1479,16 +1479,6 @@ void forward64_0(__global VTYPE * restrict const zg, __global const uint_32 * re
 
 __kernel
 ATTR_64()
-void forward64_9(__global VTYPE * restrict const zg, __global const uint_32 * restrict const wg)
-{
-	const int lm = 9 - LVSIZE; const unsigned int s = N_SZ / (4 * VSIZE) >> lm;
-	__local VTYPE Z[4 * B_64 * CHUNK64];
-	FORWARD_I(B_64, CHUNK64);
-	FORWARD_64();
-}
-
-__kernel
-ATTR_64()
 void forward64_11(__global VTYPE * restrict const zg, __global const uint_32 * restrict const wg)
 {
 	const int lm = 11 - LVSIZE; const unsigned int s = N_SZ / (4 * VSIZE) >> lm;
@@ -1520,15 +1510,6 @@ void backward64_0(__global VTYPE * restrict const zg, __global const uint_32 * r
 	const int lm = LN_SZ - LVSIZE - 6; const unsigned int s = 64 / 4;
 	BACKWARD_64();
 	backward_4o_0(pq, g_b0[lid], B_64 << lm, zo, B_64 * CHUNK64, &Z[i]);
-}
-
-__kernel
-ATTR_64()
-void backward64_9(__global VTYPE * restrict const zg, __global const uint_32 * restrict const wg)
-{
-	const int lm = 9 - LVSIZE; const unsigned int s = N_SZ / (4 * VSIZE) >> lm;
-	BACKWARD_64();
-	backward_4o(pq, B_64 << lm, zo, B_64 * CHUNK64, &Z[i], wi, sji / B_64);
 }
 
 __kernel

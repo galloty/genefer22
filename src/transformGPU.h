@@ -417,9 +417,9 @@ public:
 		src << "#define BLK512\t" << BLK512 << std::endl;
 		src << "#define BLK1024\t" << BLK1024 << std::endl;
 
-		src << "#define CHUNK64\t" << CHUNK64 << std::endl;
-		src << "#define CHUNK256\t" << CHUNK256 << std::endl;
-		src << "#define CHUNK1024\t" << CHUNK1024 << std::endl;
+		src << "#define CHUNK64\t" << _p_engine->get_chunk64() << std::endl;
+		src << "#define CHUNK256\t" << _p_engine->get_chunk256() << std::endl;
+		src << "#define CHUNK1024\t" << _p_engine->get_chunk1024() << std::endl;
 
 		if ((prm_count == 6) && (pck_factor == 4))
 		{

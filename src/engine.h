@@ -49,19 +49,15 @@ typedef uint_32		ZP;
 #define BLK2048		1		// local size =   8KB, workgroup size =  512 / VSIZE
 #define BLK4096		1		// local size =  16KB, workgroup size = 1024 / VSIZE
 
-#define CHUNK64		4		// local size =  VSIZE * 1KB, workgroup size = 64
-#define CHUNK256	4		// local size =  VSIZE * 4KB, workgroup size = 256
-#define CHUNK1024	1		// local size =  VSIZE * 4KB, workgroup size = 256
-
 #define CREATE_KERNEL(name) _##name = create_kernel(#name);
 #define CREATE_TRANSFORM_KERNEL(name) _##name = create_transform_kernel(#name);
 #define CREATE_TRANSFORM_KERNELP(name) _##name = create_transform_kernel(#name, false);
 #define CREATE_MUL_KERNEL(name) _##name = create_mul_kernel(#name);
 
-#define DEFINE_FORWARD(u) void forward##u(const int lm) { ek_fb(_forward##u, lm - LVSIZE, u / 4 * CHUNK##u, 4 * VSIZE); }
-#define DEFINE_BACKWARD(u) void backward##u(const int lm) { ek_fb(_backward##u, lm - LVSIZE, u / 4 * CHUNK##u, 4 * VSIZE); }
-#define DEFINE_FORWARDn(u, v) void forward##u##_##v() { ek(_forward##u##_##v, u / 4 * CHUNK##u, 4 * VSIZE); }
-#define DEFINE_BACKWARDn(u, v) void backward##u##_##v() { ek(_backward##u##_##v, u / 4 * CHUNK##u, 4 * VSIZE); }
+#define DEFINE_FORWARD(u) void forward##u(const int lm) { ek_fb(_forward##u, lm - LVSIZE, u / 4 * get_chunk##u(), 4 * VSIZE); }
+#define DEFINE_BACKWARD(u) void backward##u(const int lm) { ek_fb(_backward##u, lm - LVSIZE, u / 4 * get_chunk##u(), 4 * VSIZE); }
+#define DEFINE_FORWARDn(u, v) void forward##u##_##v() { ek(_forward##u##_##v, u / 4 * get_chunk##u(), 4 * VSIZE); }
+#define DEFINE_BACKWARDn(u, v) void backward##u##_##v() { ek(_backward##u##_##v, u / 4 * get_chunk##u(), 4 * VSIZE); }
 
 #define DEFINE_SQUARE(u) void square##u() { ek(_square##u, (u * BLK##u) / (4 * VSIZE), 4 * VSIZE); }
 #define DEFINE_FWDP(u) void fwd##u##p() { ek(_fwd##u##p, (u * BLK##u) / (4 * VSIZE), 4 * VSIZE); }
@@ -89,9 +85,9 @@ private:
 	cl_kernel _fwd4p = nullptr, _fwd8p = nullptr;
 	cl_kernel _mul2x2 = nullptr, _mul4 = nullptr, _mul8 = nullptr;
 #endif
-	cl_kernel _forward64_0 = nullptr, _forward64_9 = nullptr, _forward64_11 = nullptr;
-	cl_kernel _backward64_0 = nullptr, _backward64_9 = nullptr, _backward64_11 = nullptr;
-	cl_kernel _forward256_0 = nullptr, _backward256_0 = nullptr, _forward1024_0 = nullptr, _backward1024_0 = nullptr;
+	cl_kernel _forward64_0 = nullptr, _forward256_0 = nullptr, _forward1024_0 = nullptr;
+	cl_kernel _backward64_0 = nullptr, _backward256_0 = nullptr, _backward1024_0 = nullptr;
+	cl_kernel _forward64_11 = nullptr, _backward64_11 = nullptr;
 #if defined(VALID)
 	cl_kernel _forward64 = nullptr, _forward256 = nullptr, _forward1024 = nullptr;
 	cl_kernel _backward64 = nullptr, _backward256 = nullptr, _backward1024 = nullptr;
@@ -110,13 +106,20 @@ private:
 
 	size_t _data_size, _cache_size;
 
-	// _carry_shift[LN] = ilog2_32(uint32_t(std::min((size_t(1) << LN) / CARRY_LENGTH, size_t(256))))
-	static constexpr int _carry_shift[24] = { 0, 0, 0, 1, 2, 3, 4, 5, 6, 7, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8 };
+	//                                        0  1  2  3  4  5  6  7  8  9 10 11 12 13 14 15 16 17 18 19 20 21 22 23
+	static constexpr int _carry_shift[24] = { 0, 0, 0, 1, 2, 3, 4, 5, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 7, 8, 8, 8, 8 };
 
 public:
 	engine(const platform & platform, const size_t d, const size_t prm_count, const size_t pck_factor, const uint32_t b, const bool verbose)
 		: device(platform, d, verbose), _prm_count(prm_count), _pck_factor(pck_factor), _base(b) {}
 	virtual ~engine() {}
+
+	// local size = VSIZE * 64 * CHUNK64, workgroup size = 64 / 4 * CHUNK64
+	size_t get_chunk64() const { return 4; }
+	// local size = VSIZE * 256 * CHUNK256, workgroup size = 256 / 4 * CHUNK256
+	size_t get_chunk256() const { if (LN <= 18) return 1; else if (LN == 19) return 2; else return 4; }
+	// local size = VSIZE * 1024 * CHUNK1024, workgroup size = 1024 / 4 * CHUNK1024
+	size_t get_chunk1024() const { return 1; }
 
 	int get_carry_shift() const { return _carry_shift[LN]; }
 	size_t get_carry_workgroup_size() const { return (size_t(1) << _carry_shift[LN]); }
@@ -260,15 +263,13 @@ public:
 
 #if !defined(CHECK_RADIX4_FUNCTIONS)
 		CREATE_TRANSFORM_KERNEL(forward64_0);
-		CREATE_TRANSFORM_KERNEL(forward64_9);
-		CREATE_TRANSFORM_KERNEL(forward64_11);
 		CREATE_TRANSFORM_KERNEL(backward64_0);
-		CREATE_TRANSFORM_KERNEL(backward64_9);
-		CREATE_TRANSFORM_KERNEL(backward64_11);
 		CREATE_TRANSFORM_KERNEL(forward256_0);
 		CREATE_TRANSFORM_KERNEL(backward256_0);
 		CREATE_TRANSFORM_KERNEL(forward1024_0);
 		CREATE_TRANSFORM_KERNEL(backward1024_0);
+		CREATE_TRANSFORM_KERNEL(forward64_11);
+		CREATE_TRANSFORM_KERNEL(backward64_11);
 #if defined(VALID)
 		CREATE_TRANSFORM_KERNEL(forward64);
 		CREATE_TRANSFORM_KERNEL(backward64);
@@ -389,14 +390,12 @@ private:
 
 	DEFINE_FORWARDn(64, 0);
 	DEFINE_BACKWARDn(64, 0);
-	DEFINE_FORWARDn(64, 9);
-	DEFINE_BACKWARDn(64, 9);
-	DEFINE_FORWARDn(64, 11);
-	DEFINE_BACKWARDn(64, 11);
 	DEFINE_FORWARDn(256, 0);
 	DEFINE_BACKWARDn(256, 0);
 	DEFINE_FORWARDn(1024, 0);
 	DEFINE_BACKWARDn(1024, 0);
+	DEFINE_FORWARDn(64, 11);
+	DEFINE_BACKWARDn(64, 11);
 #if defined(VALID)
 	DEFINE_FORWARD(64);
 	DEFINE_BACKWARD(64);
@@ -442,10 +441,9 @@ private:
 	DEFINE_FORWARDPn(4, 0);
 #endif
 	DEFINE_FORWARDPn(64, 0);
-	DEFINE_FORWARDPn(64, 9);
-	DEFINE_FORWARDPn(64, 11);
 	DEFINE_FORWARDPn(256, 0);
 	DEFINE_FORWARDPn(1024, 0);
+	DEFINE_FORWARDPn(64, 11);
 #if defined(VALID)
 	DEFINE_FORWARDP(64);
 	DEFINE_FORWARDP(256);
@@ -500,6 +498,7 @@ public:
 		else if (LN == 15) { forward64_0(); square512(); backward64_0(); }
 		else if (LN == 16) { forward64_0(); square1024(); backward64_0(); }
 		else if (LN == 17) { forward64_0(); square2048(); backward64_0(); }
+		// else if (LN == 17) { forward256_0(); square512(); backward256_0(); }
 		else if (LN == 18) { forward256_0(); square1024(); backward256_0(); }
 		else if (LN == 19) { forward256_0(); square2048(); backward256_0(); }
 		else if (LN == 20) { forward256_0(); square4096(); backward256_0(); }
@@ -521,6 +520,7 @@ public:
 		else if (LN == 15) { forward64_0(); mul512(); backward64_0(); }
 		else if (LN == 16) { forward64_0(); mul1024(); backward64_0(); }
 		else if (LN == 17) { forward64_0(); mul2048(); backward64_0(); }
+		// else if (LN == 17) { forward256_0(); mul512(); backward256_0(); }
 		else if (LN == 18) { forward256_0(); mul1024(); backward256_0(); }
 		else if (LN == 19) { forward256_0(); mul2048(); backward256_0(); }
 		else if (LN == 20) { forward256_0(); mul4096(); backward256_0(); }
@@ -571,6 +571,7 @@ public:
 		else if (LN == 15) { forward64p_0(); fwd512p(); }
 		else if (LN == 16) { forward64p_0(); fwd1024p(); }
 		else if (LN == 17) { forward64p_0(); fwd2048p(); }
+		// else if (LN == 17) { forward256p_0(); fwd512p(); }
 		else if (LN == 18) { forward256p_0(); fwd1024p(); }
 		else if (LN == 19) { forward256p_0(); fwd2048p(); }
 		else if (LN == 20) { forward256p_0(); fwd4096p(); }

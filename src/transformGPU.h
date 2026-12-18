@@ -380,9 +380,10 @@ public:
 			src << "#define ISQRTI" << k << "\t" << Mod::mul(im_k, sqrti_k, k) << "u" << std::endl;
 		}
 
+		const int lnorm = ((VSIZE == 1) && (LN % 2 == 1)) ? LN - 1 : LN - 2;
 		// Not converted into Montgomery form such that output is converted out of MF
-		src << "#define CNORM\tconst uint c_norm[" << prm_count << "] = { " << Mod::norm(LN - 1, 0) << "u";
-		for (size_t k = 1; k < prm_count; ++k) src << ", " << Mod::norm(LN - 1, k) << "u";
+		src << "#define CNORM\tconst uint c_norm[" << prm_count << "] = { " << Mod::norm(lnorm, 0) << "u";
+		for (size_t k = 1; k < prm_count; ++k) src << ", " << Mod::norm(lnorm, k) << "u";
 		src << " };" << std::endl;
 
 		const ZP two31 = 1u << 31;

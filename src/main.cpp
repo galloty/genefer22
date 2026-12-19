@@ -356,7 +356,7 @@ public:
 #endif
 		g.setFilename(mainFilename);
 
-		if ((mode == genefer::EMode::Bench) || (mode == genefer::EMode::Limit))
+		if (mode == genefer::EMode::Bench)
 		{
 			const bool success = 
 #if defined(_WIN64)

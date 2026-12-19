@@ -36,7 +36,7 @@ class genefer
 {
 public:
 	enum class EReturn { Success, Failed, Aborted };
-	enum class EMode { None, Quick, Proof, Server, Check, Prime, Bench, Limit };
+	enum class EMode { None, Quick, Proof, Server, Check, Prime, Bench };
 
 private:
 	struct deleter { void operator()(const genefer * const p) { delete p; } };
@@ -1220,8 +1220,11 @@ private:
 
 	EReturn bench(const uint32_t m, const size_t device, const size_t nthreads, const std::string & impl)
 	{
-		static constexpr uint32_t bm[13] = { 2000000000, 2000000000, 2000000000, 460000000, 650000000, 530000000,
-											 100000000, 30000000, 8000000, 3000000, 700000, 200000, 912988 };
+		static constexpr uint32_t bm[24 - 12 + 1] = { 2000000000, 2000000000, 2000000000, 460000000, 650000000, 530000000,
+													  100000000, 30000000, 8000000, 3000000, 700000, 200000, 912988 };
+		// Bounds
+		// static constexpr uint32_t bm[24 - 12 + 1] = { 2000000000, 2000000000, 2000000000, 2000000000, 1500000000, 1250000000,
+		// 											  1000000000, 60000000, 50000000, 40000000, 30000000, 400000, 10000000 };
 		const size_t num_regs = 3;
 
 		const uint32_t b = bm[m - 12], n = m;
@@ -1297,51 +1300,6 @@ private:
 		return qret;
 	}
 
-	EReturn check_limit(const uint32_t n, const size_t device, const size_t nthreads, const std::string & impl)
-	{
-		const size_t num_regs = 3;
-
-		mpz_t exponent; mpz_init(exponent); mpz_ui_pow_ui(exponent, 3, 1000);
-
-		uint32_t b_min = 100000, b_max = 2000000000;
-		while (b_max - b_min > 5000)
-		{
-			const uint32_t b = (b_min + b_max) / 4 * 2;
-
-#if defined(GPU)
-			(void)nthreads; (void)impl;
-			createTransformGPU(b, n, device, num_regs, false);
-#else
-			(void)device;
-			createTransformCPU(b, n, nthreads, impl, num_regs, false, false);
-#endif
-
-			_gi = new gint(size_t(1) << n, b);
-
-			double testTime = 0, validTime = 0; bool isPrp = false; uint64_t res64 = 0, old64 = 0;
-			const EReturn qret = quick(exponent, testTime, validTime, isPrp, res64, old64);
-			if (qret == EReturn::Success) b_min = b;
-			else if (qret == EReturn::Failed) b_max = b;
-
-			// std::ostringstream ss; ss << n << ", " << b << ": " << ((qret == EReturn::Success) ? 1 : 0) << std::endl;
-			// pio::print(ss.str());
-
-			clearContext();
-			delete _gi; _gi = nullptr;
-			deleteTransform();
-
-			if (quitting()) break;
-		}
-
-		mpz_clear(exponent);
-
-		const uint32_t b = (b_min + b_max) / 4 * 2;
-		std::ostringstream ss; ss << n << ": " << b << std::endl;
-		pio::print(ss.str());
-
-		return quitting() ? EReturn::Aborted : EReturn::Success;
-	}
-
 public:
 	EReturn check(const uint32_t b, const uint32_t n, const EMode mode, const size_t device, const size_t nthreads, const std::string & impl,
 				  const int depth)
@@ -1355,7 +1313,6 @@ public:
 		}
 
 		if (mode == EMode::Bench) return bench(n, device, nthreads, impl);
-		if (mode == EMode::Limit) return check_limit(n, device, nthreads, impl);
 
 		bool fast_checkpoints =
 #if defined(GPU)
@@ -1381,10 +1338,11 @@ public:
 #else
 			false;
 
-		static constexpr uint32_t bm[24 - 12 + 1] = { 2000, 2000, 2000, 2000, 1500, 1000, 1000, 65, 50, 40, 30, 20, 100 };	// TODO
+		static constexpr uint32_t bm[24 - 12 + 1] = { 2000000000, 2000000000, 2000000000, 2000000000, 1500000000, 1250000000,
+													  1000000000, 60000000, 50000000, 40000000, 30000000, 400000, 10000000 };
 		if (impl != "i32")
 		{
-			if (b > bm[n - 12] * 1000000) checkError = true;
+			if (b > bm[n - 12]) checkError = true;
 		}
 #endif
 		(void)device;

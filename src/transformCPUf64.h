@@ -976,6 +976,7 @@ inline transform * create_transformCPUf64(const uint32_t b, const uint32_t n, co
 	else if (n == 21) pTransform = new transformCPUf64<(1 << 20), VSIZE, false>(b, n, num_threads, num_regs, checkError);
 	else if (n == 22) pTransform = new transformCPUf64<(1 << 21), VSIZE, false>(b, n, num_threads, num_regs, checkError);
 	else if (n == 23) pTransform = new transformCPUf64<(1 << 22), VSIZE, false>(b, n, num_threads, num_regs, checkError);
+	else if (n == 24) pTransform = new transformCPUf64<(1 << 23), VSIZE, false>(b, n, num_threads, num_regs, checkError);
 #elif defined(IBDTRANSFORM)
 	if      (n == 12) pTransform = new transformCPUf64<(1 << 12), VSIZE, true>(b, n, num_threads, num_regs, checkError);
 	else if (n == 13) pTransform = new transformCPUf64<(1 << 13), VSIZE, true>(b, n, num_threads, num_regs, checkError);
@@ -989,6 +990,7 @@ inline transform * create_transformCPUf64(const uint32_t b, const uint32_t n, co
 	else if (n == 21) pTransform = new transformCPUf64<(1 << 21), VSIZE, true>(b, n, num_threads, num_regs, checkError);
 	else if (n == 22) pTransform = new transformCPUf64<(1 << 22), VSIZE, true>(b, n, num_threads, num_regs, checkError);
 	else if (n == 23) pTransform = new transformCPUf64<(1 << 23), VSIZE, true>(b, n, num_threads, num_regs, checkError);
+	else if (n == 24) pTransform = new transformCPUf64<(1 << 24), VSIZE, true>(b, n, num_threads, num_regs, checkError);
 #elif defined(SBDTRANSFORM)
 	(void)b; (void)n; (void)num_threads; (void)num_regs; (void)checkError;
 #else
@@ -997,6 +999,7 @@ inline transform * create_transformCPUf64(const uint32_t b, const uint32_t n, co
 	else if (n == 21) pTransform = new transformCPUf64<(1 << 21), VSIZE, true>(b, n, num_threads, num_regs, checkError);
 	else if (n == 22) pTransform = new transformCPUf64<(1 << 22), VSIZE, true>(b, n, num_threads, num_regs, checkError);
 	else if (n == 23) pTransform = new transformCPUf64<(1 << 22), VSIZE, false>(b, n, num_threads, num_regs, checkError);
+	else if (n == 24) pTransform = new transformCPUf64<(1 << 24), VSIZE, true>(b, n, num_threads, num_regs, checkError);
 #endif
 
 	if (pTransform == nullptr) throw std::runtime_error("exponent is not supported");

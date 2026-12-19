@@ -57,6 +57,7 @@ inline void get_best_param_set(const uint32_t b, const uint32_t m, size_t & prm_
 		for (int ls = 0; ls <= get_ls_max(K); ++ls)
 		{
 			const int ln = int(m) - ls;
+			if ((ln < 11) || (ln > 23)) continue;
 			uint_32 base_min, base_max; get_base_min_max(base_min, base_max, K, m, 1u << ls, p_2);
 			if ((base_min <= b) && (b <= base_max))
 			{
@@ -85,11 +86,11 @@ inline void get_best_param_set(const uint32_t b, const uint32_t m, size_t & prm_
 transform * transform::create_ocl(const uint32_t b, const uint32_t m, const bool isBoinc, const size_t device, const size_t num_regs,
 								  const cl_platform_id boinc_platform_id, const cl_device_id boinc_device_id, const bool verbose)
 {
-	// static const uint_32 b_max[8] = { 630000000, 520000000, 100000000, 30000000, 8000000, 2800000, 700000, 200000 };
-	// for (uint32_t m = 16; m <= 23; ++m)
+	// static const uint_32 b_max[13] = { 1024, 1024, 1024, 1024, 630000000, 520000000, 100000000, 30000000, 8000000, 2800000, 700000, 200000, 100000 };
+	// for (uint32_t m = 12; m <= 24; ++m)
 	// {
 	// 	std::cout << m << std::endl;
-	// 	size_t prm_count; int lpck_factor; get_best_param_set(b_max[m - 16], m, prm_count, lpck_factor, true);
+	// 	size_t prm_count; int lpck_factor; get_best_param_set(b_max[m - 12], m, prm_count, lpck_factor, true);
 	// 	std::cout << std::endl;
 	// }
 	// exit(0);

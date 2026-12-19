@@ -933,6 +933,7 @@ inline transform * create_transformCPUf64s(const uint32_t b, const uint32_t n, c
 	else if (n == 21) pTransform = new transformCPUf64s<(1 << 20), VSIZE>(b, n, num_threads, num_regs, checkError);
 	else if (n == 22) pTransform = new transformCPUf64s<(1 << 21), VSIZE>(b, n, num_threads, num_regs, checkError);
 	else if (n == 23) pTransform = new transformCPUf64s<(1 << 22), VSIZE>(b, n, num_threads, num_regs, checkError);
+	else if (n == 24) pTransform = new transformCPUf64s<(1 << 23), VSIZE>(b, n, num_threads, num_regs, checkError);
 #endif
 
 	if (pTransform == nullptr) throw std::runtime_error("exponent is not supported");

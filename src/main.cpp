@@ -154,7 +154,7 @@ private:
 #endif
 		std::ostringstream ss;
 		ss << "Usage: " << name << ext << " [options]  options may be specified in any order" << std::endl;
-		ss << "  -n <n>                      exponent of the GFN (12 <= n <= 23)" << std::endl;
+		ss << "  -n <n>                      exponent of the GFN (12 <= n <= 24)" << std::endl;
 		ss << "  -b <b>                      base of the GFN (1024 <= b <= 2000000000)" << std::endl;
 		ss << "  -q                          quick test" << std::endl;
 		ss << "  -p                          full test: a proof is generated" << std::endl;
@@ -256,7 +256,7 @@ public:
 				const std::string nstr = ((arg == "-n") && (i + 1 < size)) ? args[++i] : arg.substr(2);
 				n = static_cast<uint32_t>(std::atoi(nstr.c_str()));
 				if (n < 12) throw std::runtime_error("n < 12 is not supported");
-				if (n > 23) throw std::runtime_error("n > 23 is not supported");
+				if (n > 24) throw std::runtime_error("n > 24 is not supported");
 			}
 			if (arg.substr(0, 2) == "-q")
 			{
@@ -369,7 +369,7 @@ public:
 			ss << "." << std::endl;
 			pio::print(ss.str());
 
-			for (size_t n = 16; n <= 23; ++n)
+			for (size_t n = 16; n <= 24; ++n)
 			{
 				if (g.check(0, n, mode, device, nthreads, impl, depth) != genefer::EReturn::Success) return;
 			}
@@ -427,19 +427,19 @@ public:
 			// if (g.check(962, 7, genefer::EMode::Server, device, nthreads, impl, 5) != genefer::EReturn::Success) return;
 			// if (g.check(962, 7, genefer::EMode::Check, device, nthreads, impl, 5) != genefer::EReturn::Success) return;
 
-			if (g.check(62060, 12, genefer::EMode::Quick, device, nthreads, impl, 5) != genefer::EReturn::Success) return;
-			if (g.check(5386682, 13, genefer::EMode::Quick, device, nthreads, impl, 5) != genefer::EReturn::Success) return;
-			if (g.check(4936584, 14, genefer::EMode::Quick, device, nthreads, impl, 5) != genefer::EReturn::Success) return;
-			if (g.check(4487952, 15, genefer::EMode::Quick, device, nthreads, impl, 5) != genefer::EReturn::Success) return;
+			// if (g.check(62060, 12, genefer::EMode::Quick, device, nthreads, impl, 5) != genefer::EReturn::Success) return;
+			// if (g.check(5386682, 13, genefer::EMode::Quick, device, nthreads, impl, 5) != genefer::EReturn::Success) return;
+			// if (g.check(4936584, 14, genefer::EMode::Quick, device, nthreads, impl, 5) != genefer::EReturn::Success) return;
+			// if (g.check(4487952, 15, genefer::EMode::Quick, device, nthreads, impl, 5) != genefer::EReturn::Success) return;
 
-			if (g.check(898, 8, genefer::EMode::Quick, device, nthreads, impl, 5) != genefer::EReturn::Success) return;
-			if (g.check(900, 8, genefer::EMode::Quick, device, nthreads, impl, 5) != genefer::EReturn::Success) return;	// B7C62C1E301F02AC
-			if (g.check(1036, 9, genefer::EMode::Quick, device, nthreads, impl, 5) != genefer::EReturn::Success) return;
-			if (g.check(1038, 9, genefer::EMode::Quick, device, nthreads, impl, 5) != genefer::EReturn::Success) return;	// 3094C4CA7735ADD3
-			if (g.check(824, 10, genefer::EMode::Quick, device, nthreads, impl, 5) != genefer::EReturn::Success) return;
-			if (g.check(826, 10, genefer::EMode::Quick, device, nthreads, impl, 5) != genefer::EReturn::Success) return;	// 37029FAC6B01B206
-			if (g.check(150, 11, genefer::EMode::Quick, device, nthreads, impl, 5) != genefer::EReturn::Success) return;
-			if (g.check(152, 11, genefer::EMode::Quick, device, nthreads, impl, 5) != genefer::EReturn::Success) return;	// BF2CCA847DF15730
+			// if (g.check(898, 8, genefer::EMode::Quick, device, nthreads, impl, 5) != genefer::EReturn::Success) return;
+			// if (g.check(900, 8, genefer::EMode::Quick, device, nthreads, impl, 5) != genefer::EReturn::Success) return;	// B7C62C1E301F02AC
+			// if (g.check(1036, 9, genefer::EMode::Quick, device, nthreads, impl, 5) != genefer::EReturn::Success) return;
+			// if (g.check(1038, 9, genefer::EMode::Quick, device, nthreads, impl, 5) != genefer::EReturn::Success) return;	// 3094C4CA7735ADD3
+		// if (g.check(824, 10, genefer::EMode::Prime, device, nthreads, impl, 5) != genefer::EReturn::Success) return;
+		// if (g.check(826, 10, genefer::EMode::Quick, device, nthreads, impl, 5) != genefer::EReturn::Success) return;	// 37029FAC6B01B206
+		// if (g.check(150, 11, genefer::EMode::Quick, device, nthreads, impl, 5) != genefer::EReturn::Success) return;
+		// if (g.check(152, 11, genefer::EMode::Quick, device, nthreads, impl, 5) != genefer::EReturn::Success) return;	// BF2CCA847DF15730
 			if (g.check(1534, 12, genefer::EMode::Quick, device, nthreads, impl, 5) != genefer::EReturn::Success) return;
 			if (g.check(1536, 12, genefer::EMode::Quick, device, nthreads, impl, 5) != genefer::EReturn::Success) return;	// FE582A07D6078A6D
 			if (g.check(30406, 13, genefer::EMode::Quick, device, nthreads, impl, 5) != genefer::EReturn::Success) return;

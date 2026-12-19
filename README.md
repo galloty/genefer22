@@ -25,8 +25,8 @@ The test is validated with [Gerbicz - Li](https://www.mersenneforum.org/showthre
 A packed-digit representation is applied to NTT multiplication. The number of primes can range from 2 to 7, and the packing factor can be 1, 2 or 4.  
 See Johannes-Rudolf David's [Vibefer](https://github.com/JohannesDav/Vibefer) project. He discovered (rediscovered?) this method with the help of AI agents.  
 
-Any number of the form *b*<sup>2<sup>*n*</sup></sup>&nbsp;+&nbsp;1 such that 1024&nbsp;&le;&nbsp;*b*&nbsp;<&nbsp;2,000,000,000 and 12&nbsp;&le;&nbsp;*n*&nbsp;&le;&nbsp;23 can be tested on GPU.  
-On CPU, the code is optimized for PrimeGrid tests and the current limits are *b*&nbsp;=&nbsp;2000M (*n*&nbsp;=&nbsp;12, 13, 14, 15), *b*&nbsp;~&nbsp;1500M (*n*&nbsp;=&nbsp;16), 1000M (*n*&nbsp;=&nbsp;17, 18), 70M (*n*&nbsp;=&nbsp;19), 55M (*n*&nbsp;=&nbsp;20), 45M (*n*&nbsp;=&nbsp;21), 35M (*n*&nbsp;=&nbsp;22), 25M (*n*&nbsp;=&nbsp;23).  
+Any number of the form *b*<sup>2<sup>*n*</sup></sup>&nbsp;+&nbsp;1 such that 1024&nbsp;&le;&nbsp;*b*&nbsp;<&nbsp;2,000,000,000 and 12&nbsp;&le;&nbsp;*n*&nbsp;&le;&nbsp;24 can be tested on GPU.  
+On CPU, the code is optimized for PrimeGrid tests and the current limits are *b*&nbsp;=&nbsp;2000M (*n*&nbsp;=&nbsp;12, 13, 14, 15), *b*&nbsp;~&nbsp;1500M (*n*&nbsp;=&nbsp;16), 1250M (*n*&nbsp;=&nbsp;17), 1000M (*n*&nbsp;=&nbsp;18), 60M (*n*&nbsp;=&nbsp;19), 50M (*n*&nbsp;=&nbsp;20), 40M (*n*&nbsp;=&nbsp;21), 30M (*n*&nbsp;=&nbsp;22), 400k (*n*&nbsp;=&nbsp;23), 10M (*n*&nbsp;=&nbsp;24).  
 
 **genefer** [version 26](https://github.com/galloty/genefer26), created in 2026, checks a list of 8, 16 or 32 GFN. It is recommended for the search in the range 15&nbsp;&le;&nbsp;*n*&nbsp;&le;&nbsp;17.  
 
@@ -48,12 +48,14 @@ The default settings are: gcc on x64 and clang on arm64, linked to Boinc.
 Binaries are validated using:  
  - genefer: Ubuntu 24.04, gcc 13.3 and clang 20.1
  - geneferg: Ubuntu 18.04, gcc 7.5  
- - genefer.exe, geneferg.exe: Windows 11 - MSYS2, gcc 15.2 and clang 22.1  
+ - genefer.exe: Windows 11 - MSYS2, gcc 15.2 and clang 22.1  
+ - geneferg.exe: Windows 11 - MSYS2, gcc 16.2
  - genefer_arm, geneferg_arm: Ubuntu 22.04, gcc 11.4 and clang 14.0
  - genefer_arm.exe, geneferg_arm.exe: Windows 11 on Arm - MSYS2, ?  
  - genefer_android_arm: Android 12, NDK r29 - clang 21.0  
  - genefer_mac_x64, geneferg_mac_x64: MacOS 10.13, clang 15  
- - genefer_mac_arm, geneferg_mac_arm: MacOS 12, clang 15  
+ - genefer_mac_arm: MacOS 12, clang 15  
+ - geneferg_mac_arm: MacOS 27, clang 21  
 
 ## Licence
 

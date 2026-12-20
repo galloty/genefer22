@@ -373,17 +373,27 @@ public:
 			src << "#define Q" << k << "\t" << Mod::Q[k] << "u" << std::endl;
 			src << "#define RSQ" << k << "\t" << Mod::rsq[k] << "u" << std::endl;
 			const ZP im_k = Mod::sqrtn(4, k);
-			src << "#define IM" << k << "\t" << im_k << "u" << std::endl;
+			// src << "#define IM" << k << "\t" << im_k << "u" << std::endl;
 			src << "#define MFIM" << k << "\t" << Mod::toMonty(im_k, k) << "u" << std::endl;
 			const ZP sqrti_k = Mod::sqrtn(8, k);
 			src << "#define SQRTI" << k << "\t" << sqrti_k << "u" << std::endl;
 			src << "#define ISQRTI" << k << "\t" << Mod::mul(im_k, sqrti_k, k) << "u" << std::endl;
 		}
 
+		src << "__constant uint c_im[" << prm_count << "] = { " << Mod::sqrtn(4, 0);
+		for (size_t k = 1; k < prm_count; ++k) src << "u, " << Mod::sqrtn(4, k);
+		src << "u };" << std::endl;
+
 		const int lnorm = ((VSIZE == 1) && (LN % 2 == 1)) ? LN - 1 : LN - 2;
 		// Not converted into Montgomery form such that output is converted out of MF
-		src << "#define CNORM\tconst uint c_norm[" << prm_count << "] = { " << Mod::norm(lnorm, 0) << "u";
-		for (size_t k = 1; k < prm_count; ++k) src << ", " << Mod::norm(lnorm, k) << "u";
+		src << "__constant uint4 c_norm[" << prm_count << "] = { ";
+		const ZP norm_0 = Mod::norm(lnorm, 0), sqrti_0 = Mod::sqrtn(8, 0), i_0 = Mod::sqrtn(4, 0), isqrti_0 = Mod::mul(i_0, sqrti_0, 0);	// TODO i_0 mul
+		src << "(uint4)(" << norm_0 << "u, " << Mod::mul(norm_0, isqrti_0, 0) << "u, " << Mod::mul(norm_0, i_0, 0) << "u, " << Mod::mul(norm_0, sqrti_0, 0) << "u)";
+		for (size_t k = 1; k < prm_count; ++k)
+		{
+			const ZP norm_k = Mod::norm(lnorm, k), i_k = Mod::sqrtn(4, k), sqrti_k = Mod::sqrtn(8, k), isqrti_k = Mod::mul(i_k, sqrti_k, k);
+			src << ", (uint4)(" << norm_k << "u, " << Mod::mul(norm_k, isqrti_k, k) << "u, " << Mod::mul(norm_k, i_k, k) << "u, " << Mod::mul(norm_k, sqrti_k, k) << "u)";
+		}
 		src << " };" << std::endl;
 
 		const ZP two31 = 1u << 31;

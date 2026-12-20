@@ -57,7 +57,11 @@ inline void get_best_param_set(const uint32_t b, const uint32_t m, size_t & prm_
 		for (int ls = 0; ls <= get_ls_max(K); ++ls)
 		{
 			const int ln = int(m) - ls;
+#if defined(VALID)
+			if ((ln < 4) || (ln > 23)) continue;
+#else
 			if ((ln < 11) || (ln > 23)) continue;
+#endif
 			uint_32 base_min, base_max; get_base_min_max(base_min, base_max, K, m, 1u << ls, p_2);
 			if ((base_min <= b) && (b <= base_max))
 			{

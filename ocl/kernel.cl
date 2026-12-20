@@ -120,7 +120,8 @@ Please give feedback to the authors if improvement is realized. It is distribute
 #define MFIM13			864482931u
 #define SQRTI13 		834141693u
 #define ISQRTI13		559090460u
-#define CNORM	const uint c_norm[3] = { 4194176001u, 4076739073u, 3942525441u };
+__constant uint c_im[3] = { 1486287593u, 99906823u, 2213106415u };
+__constant uint4 c_norm[3] = { (uint4)(4128768001u, 1650617577u, 3617129052u, 3181718863u), (uint4)(4013162497u, 2351625487u, 1377296340u, 2644164448u), (uint4)(3881041921u, 2990646034u, 2025488196u, 2292198074u) };
 #define CTWO31	const uint c_two31[3] = { 116232553u, 3760650941u, 1905249207u };
 #define INVP1_P0		1797558821u
 #define INVP2_P0		3075822917u
@@ -156,6 +157,7 @@ typedef uint4	uint4_32;
 typedef uint_32		ZP;
 typedef uint2_32	ZP2;
 typedef uint4_32	ZP4;
+// TODO uint_32 => ZP
 
 #define	PQ0		(ZP2)(P0, Q0)
 #define	PQ1		(ZP2)(P1, Q1)
@@ -178,12 +180,6 @@ __constant ZP4 g_f0[14] = { (ZP4)(RSQ0, MFIM0, SQRTI0, ISQRTI0), (ZP4)(RSQ1, MFI
 							(ZP4)(RSQ6, MFIM6, SQRTI6, ISQRTI6), (ZP4)(RSQ7, MFIM7, SQRTI7, ISQRTI7), (ZP4)(RSQ8, MFIM8, SQRTI8, ISQRTI8),
 							(ZP4)(RSQ9, MFIM9, SQRTI9, ISQRTI9), (ZP4)(RSQ10, MFIM10, SQRTI10, ISQRTI10), (ZP4)(RSQ11, MFIM11, SQRTI11, ISQRTI11),
 							(ZP4)(RSQ12, MFIM12, SQRTI12, ISQRTI12), (ZP4)(RSQ13, MFIM13, SQRTI13, ISQRTI13) };
-
-__constant ZP4 g_b0[14] = { (ZP4)(ISQRTI0, SQRTI0, IM0, 0), (ZP4)(ISQRTI1, SQRTI1, IM1, 0), (ZP4)(ISQRTI2, SQRTI2, IM2, 0),
-							(ZP4)(ISQRTI3, SQRTI3, IM3, 0), (ZP4)(ISQRTI4, SQRTI4, IM4, 0), (ZP4)(ISQRTI5, SQRTI5, IM5, 0),
-							(ZP4)(ISQRTI6, SQRTI6, IM6, 0), (ZP4)(ISQRTI7, SQRTI7, IM7, 0), (ZP4)(ISQRTI8, SQRTI8, IM8, 0),
-							(ZP4)(ISQRTI9, SQRTI9, IM9, 0), (ZP4)(ISQRTI10, SQRTI10, IM10, 0), (ZP4)(ISQRTI11, SQRTI11, IM11, 0),
-							(ZP4)(ISQRTI12, SQRTI12, IM12, 0), (ZP4)(ISQRTI13, SQRTI13, IM13, 0) };
 
 INLINE ZP addmod(const ZP lhs, const ZP rhs, const ZP p)
 {
@@ -284,7 +280,6 @@ INLINE RNS_K mulmodK(const RNS_K lhs, const RNS_K rhs)
 	RNS_K r; for (sz_t k = 0; k < PRM_COUNT; ++k) r.r[k] = mulmod(lhs.r[k], rhs.r[k], g_pq[k]); return r;
 }
 
-INLINE RNS_K NORM_K() { CNORM; RNS_K r; for (sz_t k = 0; k < PRM_COUNT; ++k) r.r[k] = c_norm[k]; return r; }
 INLINE RNS_K TWO31_K() { CTWO31; RNS_K r; for (sz_t k = 0; k < PRM_COUNT; ++k) r.r[k] = c_two31[k]; return r; }
 
 // --- I/O ---
@@ -471,11 +466,15 @@ INLINE void _forward4x1_0(const uint2_32 pq, const uint4_32 f0, uint_32 z[4])
 	FWD2(z[0], z[1], sqrti); FWD2(z[2], z[3], isqrti);
 }
 
-INLINE void _backward4x1_0(const uint2_32 pq, const uint4_32 b0, uint_32 z[4])
+INLINE void _backward4x1_0(const uint2_32 pq, const sz_t lid, ZP z[4])
 {
-	const uint_32 isqrti = b0.s0, sqrti = b0.s1, im = b0.s2;
-	BCK2(z[0], z[1], isqrti); BCK2(z[2], z[3], sqrti);
-	BCK2(z[0], z[2], im); BCK2(z[1], z[3], im);
+	const ZP t0 = addmod(z[1], z[0], pq.s0), t1 = submod(z[1], z[0], pq.s0);
+	const ZP t2 = addmod(z[3], z[2], pq.s0), t3 = mulmod(submod(z[3], z[2], pq.s0), c_im[lid], pq);
+	const ZP z0 = addmod(t2, t0, pq.s0), z2 = submod(t2, t0, pq.s0);
+	const ZP z1 = submod(t1, t3, pq.s0), z3 = addmod(t1, t3, pq.s0);
+	const ZP4 norm = c_norm[lid];
+	z[0] = mulmod(z0, norm[0], pq); z[1] = mulmod(z1, norm[1], pq);
+	z[2] = mulmod(z2, norm[2], pq); z[3] = mulmod(z3, norm[3], pq);
 }
 
 INLINE void _square2x2(const uint2_32 pq, uint_32 z[4], const uint_32 w)
@@ -520,11 +519,15 @@ INLINE void _forward4x2_0(const uint2_32 pq, const uint4_32 f0, uint2_32 z[4])
 	FWD2v2(z[0], z[1], sqrti); FWD2v2(z[2], z[3], isqrti);
 }
 
-INLINE void _backward4x2_0(const uint2_32 pq, const uint4_32 b0, uint2_32 z[4])
+INLINE void _backward4x2_0(const uint2_32 pq, const sz_t lid, ZP2 z[4])
 {
-	const uint_32 isqrti = b0.s0, sqrti = b0.s1, im = b0.s2;
-	BCK2v2(z[0], z[1], isqrti); BCK2v2(z[2], z[3], sqrti);
-	BCK2v2(z[0], z[2], im); BCK2v2(z[1], z[3], im);
+	const ZP2 t0 = addmod2(z[1], z[0], pq.s0), t1 = submod2(z[1], z[0], pq.s0);
+	const ZP2 t2 = addmod2(z[3], z[2], pq.s0), t3 = mulmod2(submod2(z[3], z[2], pq.s0), c_im[lid], pq);
+	const ZP2 z0 = addmod2(t2, t0, pq.s0), z2 = submod2(t2, t0, pq.s0);
+	const ZP2 z1 = submod2(t1, t3, pq.s0), z3 = addmod2(t1, t3, pq.s0);
+	const ZP4 norm = c_norm[lid];
+	z[0] = mulmod2(z0, norm[0], pq); z[1] = mulmod2(z1, norm[1], pq);
+	z[2] = mulmod2(z2, norm[2], pq); z[3] = mulmod2(z3, norm[3], pq);
 }
 
 INLINE void _square4x2(const uint2_32 pq, uint2_32 z[4], const uint_32 w)
@@ -580,11 +583,15 @@ INLINE void _forward4x4_0(const uint2_32 pq, const uint4_32 f0, uint4_32 z[4])
 	FWD2v4(z[0], z[1], sqrti); FWD2v4(z[2], z[3], isqrti);
 }
 
-INLINE void _backward4x4_0(const uint2_32 pq, const uint4_32 b0, uint4_32 z[4])
+INLINE void _backward4x4_0(const uint2_32 pq, const sz_t lid, ZP4 z[4])
 {
-	const uint_32 isqrti = b0.s0, sqrti = b0.s1, im = b0.s2;
-	BCK2v4(z[0], z[1], isqrti); BCK2v4(z[2], z[3], sqrti);
-	BCK2v4(z[0], z[2], im); BCK2v4(z[1], z[3], im);
+	const ZP4 t0 = addmod4(z[1], z[0], pq.s0), t1 = submod4(z[1], z[0], pq.s0);
+	const ZP4 t2 = addmod4(z[3], z[2], pq.s0), t3 = mulmod4(submod4(z[3], z[2], pq.s0), c_im[lid], pq);
+	const ZP4 z0 = addmod4(t2, t0, pq.s0), z2 = submod4(t2, t0, pq.s0);
+	const ZP4 z1 = submod4(t1, t3, pq.s0), z3 = addmod4(t1, t3, pq.s0);
+	const ZP4 norm = c_norm[lid];
+	z[0] = mulmod4(z0, norm[0], pq); z[1] = mulmod4(z1, norm[1], pq);
+	z[2] = mulmod4(z2, norm[2], pq); z[3] = mulmod4(z3, norm[3], pq);
 }
 
 INLINE void _square4x2v4(const uint2_32 pq, uint4_32 z[2], const uint_32 w)
@@ -675,59 +682,12 @@ INLINE void _mul8v4(const uint2_32 pq, uint4_32 z[2], const uint4_32 zp[2], cons
 
 #if defined(ALL_FUNC)
 
-INLINE void forward4io(const uint2_32 pq, const sz_t m, __global VTYPE * restrict const z, __global const uint_32 * restrict const w, const sz_t sj)
-{
-	DECLARE_W12(sj);
-	VTYPE zl[4]; _loadg(4, zl, z, m);
-	_forward4(pq, zl, w1, w2);
-	_storeg(4, z, m, zl);
-}
-
-INLINE void backward4io(const uint2_32 pq, const sz_t m, __global VTYPE * restrict const z, __global const uint_32 * restrict const wi, const sz_t sji)
-{
-	DECLARE_WIN12(sji);
-	VTYPE zl[4]; _loadg(4, zl, z, m);
-	_backward4(pq, zl, win1, win2);
-	_storeg(4, z, m, zl);
-}
-
-INLINE void forward4io_0(const uint2_32 pq, const uint4_32 f0, __global VTYPE * restrict const z)
-{
-	const sz_t m = N_SZ / 4 / VSIZE;
-	VTYPE zl[4]; _loadg(4, zl, z, m);
-	_forward4_0(pq, f0, zl);
-	_storeg(4, z, m, zl);
-}
-
-INLINE void backwardio_0(const uint2_32 pq, const uint4_32 b0, __global VTYPE * restrict const z)
-{
-	const sz_t m = N_SZ / 4 / VSIZE;
-	VTYPE zl[4]; _loadg(4, zl, z, m);
-	_backward4_0(pq, b0, zl);
-	_storeg(4, z, m, zl);
-}
-
 // --- v1
-
-INLINE void square2x2io(const uint2_32 pq, __global uint_32 * restrict const z, const uint_32 w)
-{
-	uint_32 zl[4]; _loadg1(4, zl, z, 1);
-	_square2x2(pq, zl, w);
-	_storeg1(4, z, 1, zl);
-}
 
 INLINE void square4x1io(const uint2_32 pq, __global uint_32 * restrict const z, const uint_32 w)
 {
 	uint_32 zl[4]; _loadg1(4, zl, z, 1);
 	_square4(pq, zl, w);
-	_storeg1(4, z, 1, zl);
-}
-
-INLINE void mul2x2io(const uint2_32 pq, __global uint_32 * restrict const z, const __global uint_32 * restrict const zp, const uint_32 w)
-{
-	uint_32 zpl[4]; _loadg1(4, zpl, zp, 1);
-	uint_32 zl[4]; _loadg1(4, zl, z, 1);
-	_mul2x2(pq, zl, zpl, w);
 	_storeg1(4, z, 1, zl);
 }
 
@@ -781,30 +741,24 @@ INLINE void mul8x1io(const uint2_32 pq, __global uint2_32 * restrict const z, co
 
 // --- v4
 
-INLINE void square4x4io(const uint2_32 pq, __global uint4_32 * restrict const z,
-	__global const uint_32 * restrict const w, __global const uint_32 * restrict const wi, const sz_t sj, const sz_t sji)
+INLINE void square4x4io(const uint2_32 pq, __global uint4_32 * restrict const z, uint_32 w1[2])
 {
-	DECLARE_W1_2(sj);
 	uint4_32 zl[4]; _loadg4(4, zl, z, 1);
 	_square4x2v4(pq, &zl[0], w1[0]);
 	_square4x2v4(pq, &zl[2], w1[1]);
 	_storeg4(4, z, 1, zl);
 }
 
-INLINE void square8x2io(const uint2_32 pq, __global uint4_32 * restrict const z,
-	__global const uint_32 * restrict const w, __global const uint_32 * restrict const wi, const sz_t sj, const sz_t sji)
+INLINE void square8x2io(const uint2_32 pq, __global uint4_32 * restrict const z, uint_32 w1[2], uint_32 win1[2])
 {
-	DECLARE_W1_2(sj);
-	DECLARE_WIN1_2(sji);
 	uint4_32 zl[4]; _loadg4(4, zl, z, 1);
 	_square8v4(pq, &zl[0], w1[0], win1[0]);
 	_square8v4(pq, &zl[2], w1[1], win1[1]);
 	_storeg4(4, z, 1, zl);
 }
 
-INLINE void fwd8x2io(const uint2_32 pq, __global uint4_32 * restrict const z, __global const uint_32 * restrict const w, const sz_t sj)
+INLINE void fwd8x2io(const uint2_32 pq, __global uint4_32 * restrict const z, uint_32 w1[2])
 {
-	DECLARE_W1_2(sj);
 	uint4_32 zl[4]; _loadg4(4, zl, z, 1);
 	_fwd8v4(pq, &zl[0], w1[0]);
 	_fwd8v4(pq, &zl[2], w1[1]);
@@ -812,9 +766,8 @@ INLINE void fwd8x2io(const uint2_32 pq, __global uint4_32 * restrict const z, __
 }
 
 INLINE void mul4x4io(const uint2_32 pq, __global uint4_32 * restrict const z, const __global uint4_32 * restrict const zp,
-	__global const uint_32 * restrict const w, __global const uint_32 * restrict const wi, const sz_t sj, const sz_t sji)
+	uint_32 w1[2])
 {
-	DECLARE_W1_2(sj);
 	uint4_32 zpl[4]; _loadg4(4, zpl, zp, 1);
 	uint4_32 zl[4]; _loadg4(4, zl, z, 1);
 	_mul4x2v4(pq, &zl[0], &zpl[0], w1[0]);
@@ -823,72 +776,13 @@ INLINE void mul4x4io(const uint2_32 pq, __global uint4_32 * restrict const z, co
 }
 
 INLINE void mul8x2io(const uint2_32 pq, __global uint4_32 * restrict const z, const __global uint4_32 * restrict const zp,
-	__global const uint_32 * restrict const w, __global const uint_32 * restrict const wi, const sz_t sj, const sz_t sji)
+	uint_32 w1[2], uint_32 win1[2])
 {
-	DECLARE_W1_2(sj);
-	DECLARE_WIN1_2(sji);
 	uint4_32 zpl[4]; _loadg4(4, zpl, zp, 1);
 	uint4_32 zl[4]; _loadg4(4, zl, z, 1);
 	_mul8v4(pq, &zl[0], &zpl[0], w1[0], win1[0]);
 	_mul8v4(pq, &zl[2], &zpl[2], w1[1], win1[1]);
 	_storeg4(4, z, 1, zl);
-}
-
-// --- v1, v2, v4
-
-INLINE void square4io(const uint2_32 pq, __global VTYPE * restrict const z,
-	__global const uint_32 * restrict const w, __global const uint_32 * restrict const wi, const sz_t sj, const sz_t sji)
-{
-#if VSIZE == 4
-	square4x4io(pq, z, w, wi, sj, sji);
-#elif VSIZE == 2
-	square4x2io(pq, z, w[sj]);
-#else
-	square4x1io(pq, z, (sj % 2 == 0) ? w[sj / 2] : pq.s0 - w[sj / 2]);
-#endif
-}
-
-INLINE void mul4io(const uint2_32 pq, __global VTYPE * restrict const z, const __global VTYPE * restrict const zp,
-	__global const uint_32 * restrict const w, __global const uint_32 * restrict const wi, const sz_t sj, const sz_t sji)
-{
-#if VSIZE == 4
-	mul4x4io(pq, z, zp, w, wi, sj, sji);
-#elif VSIZE == 2
-	mul4x2io(pq, z, zp, w[sj]);
-#else
-	mul4x1io(pq, z, zp, (sj % 2 == 0) ? w[sj / 2] : pq.s0 - w[sj / 2]);
-#endif
-}
-
-// --- v2, v4
-
-INLINE void square8io(const uint2_32 pq, __global VTYPE * restrict const z,
-	__global const uint_32 * restrict const w, __global const uint_32 * restrict const wi, const sz_t sj, const sz_t sji)
-{
-#if VSIZE == 4
-	square8x2io(pq, z, w, wi, sj, sji);
-#elif VSIZE == 2
-	square8x1io(pq, z, w[sj], wi[sji]);
-#endif
-}
-
-INLINE void fwd8io(const uint2_32 pq, __global VTYPE * restrict const z, __global const uint_32 * restrict const w, const sz_t sj)
-{
-#if VSIZE == 4
-	fwd8x2io(pq, z, w, sj);
-#elif VSIZE == 2
-	fwd8x1io(pq, z, w[sj]);
-#endif
-}
-
-INLINE void mul8io(const uint2_32 pq, __global VTYPE * restrict const z, const __global VTYPE * restrict const zp,
-	__global const uint_32 * restrict const w, __global const uint_32 * restrict const wi, const sz_t sj, const sz_t sji)
-{
-#if VSIZE == 4
-	mul8x2io(pq, z, zp, w, wi, sj, sji);
-#elif VSIZE == 2
-	mul8x1io(pq, z, zp, w[sj], wi[sji]);
-#endif
 }
 
 #endif // ALL_FUNC
@@ -959,12 +853,12 @@ INLINE void backward_4o(const uint2_32 pq, const sz_t mg, __global VTYPE * restr
 	_storeg(4, z, mg, zl);
 }
 
-INLINE void backward_4o_0(const uint2_32 pq, const uint4_32 b0, const sz_t mg, __global VTYPE * restrict const z,
+INLINE void backward_4o_0(const uint2_32 pq, const sz_t lid, const sz_t mg, __global VTYPE * restrict const z,
 	const sz_t ml, __local const VTYPE * restrict const Z)
 {
 	barrier(CLK_LOCAL_MEM_FENCE);
 	VTYPE zl[4]; _loadl(4, zl, Z, ml);
-	_backward4_0(pq, b0, zl);
+	_backward4_0(pq, lid, zl);
 	_storeg(4, z, mg, zl);
 }
 
@@ -1227,8 +1121,12 @@ __kernel
 void forward4(__global VTYPE * restrict const zg, __global const uint_32 * restrict const wg, const int lm, const unsigned int s)
 {
 	DECLARE_VAR_REG();
-	const sz_t m = (sz_t)(1) << lm, j = id >> lm, k = 3 * (id & ~(m - 1)) + id;
-	forward4io(pq, m, &z[k], w, s + j);
+	const sz_t m = (sz_t)(1) << lm, j = id >> lm, sj = s + j, k = 3 * (id & ~(m - 1)) + id;
+
+	DECLARE_W12(sj);
+	VTYPE zl[4]; _loadg(4, zl, &z[k], m);
+	_forward4(pq, zl, w1, w2);
+	_storeg(4, &z[k], m, zl);
 }
 
 __kernel
@@ -1236,39 +1134,49 @@ void backward4(__global VTYPE * restrict const zg, __global const uint_32 * rest
 {
 	DECLARE_VAR_REG();
 	const sz_t m = (sz_t)(1) << lm, j = id >> lm, k = 3 * (id & ~(m - 1)) + id; DECLARE_IVAR(s, j);
-	backward4io(pq, m, &z[k], wi, sji);
+
+	DECLARE_WIN12(sji);
+	VTYPE zl[4]; _loadg(4, zl, &z[k], m);
+	_backward4(pq, zl, win1, win2);
+	_storeg(4, &z[k], m, zl);
 }
 
 __kernel
 void forward4_0(__global VTYPE * restrict const zg, __global const uint_32 * restrict const wg)
 {
 	DECLARE_VAR_REG();
-	const sz_t k = id;
-	forward4io_0(pq, g_f0[lid], &z[k]);
+	const sz_t m = N_SZ / 4 / VSIZE, k = id;
+
+	VTYPE zl[4]; _loadg(4, zl, &z[k], m);
+	_forward4_0(pq, g_f0[lid], zl);
+	_storeg(4, &z[k], m, zl);
 }
 
 __kernel
 void backward4_0(__global VTYPE * restrict const zg, __global const uint_32 * restrict const wg)
 {
 	DECLARE_VAR_REG();
-	const sz_t k = id;
-	backwardio_0(pq, g_b0[lid], &z[k]);
-}
+	const sz_t m = N_SZ / 4 / VSIZE, k = id;
 
-__kernel
-void square2x2(__global uint_32 * restrict const zg, __global const uint_32 * restrict const wg)
-{
-	DECLARE_VAR_REGv1();
-	const sz_t j = id, k = 4 * id;
-	square2x2io(pq, &z[k], w[N_SZ / 4 + j]);
+	VTYPE zl[4]; _loadg(4, zl, &z[k], m);
+	_backward4_0(pq, lid, zl);
+	_storeg(4, &z[k], m, zl);
 }
 
 __kernel
 void square4(__global VTYPE * restrict const zg, __global const uint_32 * restrict const wg)
 {
 	DECLARE_VAR_REG();
-	const sz_t j = id, k = 4 * id, sj = N_SZ / 4 / VSIZE + j; DECLARE_IVAR(N_SZ / 4 / VSIZE, j);
-	square4io(pq, &z[k], w, wi, sj, sji);
+	const sz_t j = id, k = 4 * id, sj = N_SZ / 4 / VSIZE + j;
+
+#if VSIZE == 4
+	DECLARE_W1_2(sj);
+	square4x4io(pq, &z[k], w1);
+#elif VSIZE == 2
+	square4x2io(pq, &z[k], w[sj]);
+#else
+	square4x1io(pq, &z[k], (sj % 2 == 0) ? w[sj / 2] : pq.s0 - w[sj / 2]);
+#endif
 }
 
 __kernel
@@ -1276,19 +1184,42 @@ void mul4(__global VTYPE * restrict const zg, __global const VTYPE * restrict co
 {
 	DECLARE_VAR_REG();
 	DECLARE_VARP_REG();
-	const sz_t j = id, k = 4 * id, sj = N_SZ / 4 / VSIZE + j; DECLARE_IVAR(N_SZ / 4 / VSIZE, j);
-	mul4io(pq, &z[k], &zp[k], w, wi, sj, sji);
+	const sz_t j = id, k = 4 * id, sj = N_SZ / 4 / VSIZE + j;
+
+#if VSIZE == 4
+	DECLARE_W1_2(sj);
+	mul4x4io(pq, &z[k], &zp[k], w1);
+#elif VSIZE == 2
+	mul4x2io(pq, &z[k], &zp[k], w[sj]);
+#else
+	mul4x1io(pq, &z[k], &zp[k], (sj % 2 == 0) ? w[sj / 2] : pq.s0 - w[sj / 2]);
+#endif
 }
 
 // --- v1
+
+__kernel
+void square2x2(__global uint_32 * restrict const zg, __global const uint_32 * restrict const wg)
+{
+	DECLARE_VAR_REGv1();
+	const sz_t j = id, sj = N_SZ / 4 + j, k = 4 * id;
+
+	uint_32 zl[4]; _loadg1(4, zl, &z[k], 1);
+	_square2x2(pq, zl, w[sj]);
+	_storeg1(4, &z[k], 1, zl);
+}
 
 __kernel
 void mul2x2(__global uint_32 * restrict const zg, __global const uint_32 * restrict const zpg, __global const uint_32 * restrict const wg)
 {
 	DECLARE_VAR_REGv1();
 	DECLARE_VARP_REGv1();
-	const sz_t j = id, k = 4 * id;
-	mul2x2io(pq, &z[k], &zp[k], w[N_SZ / 4 + j]);
+	const sz_t j = id, sj = N_SZ / 4 + j, k = 4 * id;
+
+	uint_32 zpl[4]; _loadg1(4, zpl, &zp[k], 1);
+	uint_32 zl[4]; _loadg1(4, zl, &z[k], 1);
+	_mul2x2(pq, zl, zpl, w[sj]);
+	_storeg1(4, &z[k], 1, zl);
 }
 
 // --- v2, v4
@@ -1298,7 +1229,14 @@ void square8(__global VTYPE * restrict const zg, __global const uint_32 * restri
 {
 	DECLARE_VAR_REG();
 	const sz_t j = id, k = 4 * id, sj = N_SZ / 4 / VSIZE + j; DECLARE_IVAR(N_SZ / 4 / VSIZE, j);
-	square8io(pq, &z[k], w, wi, sj, sji);
+
+#if VSIZE == 4
+	DECLARE_W1_2(sj);
+	DECLARE_WIN1_2(sji);
+	square8x2io(pq, &z[k], w1, win1);
+#elif VSIZE == 2
+	square8x1io(pq, &z[k], w[sj], wi[sji]);
+#endif
 }
 
 __kernel
@@ -1306,7 +1244,13 @@ void fwd8p(__global VTYPE * restrict const zg, __global const uint_32 * restrict
 {
 	DECLARE_VAR_REG();
 	const sz_t j = id, k = 4 * id, sj = N_SZ / 4 / VSIZE + j;
-	fwd8io(pq, &z[k], w, sj);
+
+#if VSIZE == 4
+	DECLARE_W1_2(sj);
+	fwd8x2io(pq, &z[k], w1);
+#elif VSIZE == 2
+	fwd8x1io(pq, &z[k], w[sj]);
+#endif
 }
 
 __kernel
@@ -1315,7 +1259,14 @@ void mul8(__global VTYPE * restrict const zg, __global const VTYPE * restrict co
 	DECLARE_VAR_REG();
 	DECLARE_VARP_REG();
 	const sz_t j = id, k = 4 * id, sj = N_SZ / 4 / VSIZE + j; DECLARE_IVAR(N_SZ / 4 / VSIZE, j);
-	mul8io(pq, &z[k], &zp[k], w, wi, sj, sji);
+
+#if VSIZE == 4
+	DECLARE_W1_2(sj);
+	DECLARE_WIN1_2(sji);
+	mul8x2io(pq, &z[k], &zp[k], w1, win1);
+#elif VSIZE == 2
+	mul8x1io(pq, &z[k], &zp[k], w[sj], wi[sji]);
+#endif
 }
 
 #endif // ALL_FUNC
@@ -1433,7 +1384,7 @@ void backward64_0(__global VTYPE * restrict const zg, __global const uint_32 * r
 {
 	const int lm = LN_SZ - LVSIZE - 6; const unsigned int s = 64 / 4;
 	BACKWARD_64();
-	backward_4o_0(pq, g_b0[lid], B_64 << lm, zo, B_64 * CHUNK64, &Z[i]);
+	backward_4o_0(pq, lid, B_64 << lm, zo, B_64 * CHUNK64, &Z[i]);
 }
 
 __kernel
@@ -1508,7 +1459,7 @@ void backward256_0(__global VTYPE * restrict const zg, __global const uint_32 * 
 {
 	const int lm = LN_SZ - LVSIZE - 8; const unsigned int s = 256 / 4;
 	BACKWARD_256();
-	backward_4o_0(pq, g_b0[lid], B_256 << lm, zo, B_256 * CHUNK256, &Z[i]);
+	backward_4o_0(pq, lid, B_256 << lm, zo, B_256 * CHUNK256, &Z[i]);
 }
 
 // -----------------
@@ -1578,7 +1529,7 @@ void backward1024_0(__global VTYPE * restrict const zg, __global const uint_32 *
 {
 	const int lm = LN_SZ - LVSIZE - 10; const unsigned int s = 1024 / 4;
 	BACKWARD_1024();
-	backward_4o_0(pq, g_b0[lid], B_1024 << lm, zo, B_1024 * CHUNK1024, &Z[i]);
+	backward_4o_0(pq, lid, B_1024 << lm, zo, B_1024 * CHUNK1024, &Z[i]);
 }
 
 // -----------------
@@ -3360,7 +3311,7 @@ void carry_dup(__global ZP * restrict const z, __global big_type * restrict cons
 	for (sz_t j = 0; j < CARRY_LENGTH; ++j)
 	{
 		// norm is not converted into Montgomery form such that x[i] * norm is converted out of MF
-		big_type l = getK_i(mulmodK(loadRNS_K(&zi[j]), NORM_K()));
+		big_type l = getK_i(loadRNS_K(&zi[j]));
 		if (dup != 0) l = big_add(l, l);
 		f = big_add(f, l);
 		r[j] = extract_shift(&f, base_const);

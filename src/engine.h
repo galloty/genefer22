@@ -19,11 +19,8 @@ typedef uint_32		ZP;
 
 #define	CARRY_LENGTH	4u
 #define VSIZE	4
-// #define USE_WI	1
 
-// #define VALID	1
-// VALID must be set if CHECK_xx is set
-// #define CHECK_RADIX4_FUNCTIONS	1
+// #define SHORT_FUNC	1
 
 #if VSIZE == 4
 #define LVSIZE	2
@@ -44,8 +41,8 @@ typedef uint_32		ZP;
 #define DEFINE_BACKWARDn(u, v) void backward##u##_##v() { ek(_backward##u##_##v, u / 4 * get_chunk##u(), 4 * VSIZE); }
 
 #define DEFINE_SQUARE(u) void square##u() { ek(_square##u, (u * get_blk##u()) / (4 * VSIZE), 4 * VSIZE); }
-#define DEFINE_FWDP(u) void fwd##u##p() { ek(_fwd##u##p, (u * get_blk##u()) / (4 * VSIZE), 4 * VSIZE); }
 #define DEFINE_MUL(u) void mul##u() { ek(_mul##u, (u * get_blk##u()) / (4 * VSIZE), 4 * VSIZE); }
+#define DEFINE_FWDP(u) void fwd##u##p() { ek(_fwd##u##p, (u * get_blk##u()) / (4 * VSIZE), 4 * VSIZE); }
 
 #define DEFINE_FORWARDP(u) \
 	void forward##u##p(const int lm) { setTransformArgs(_forward##u, false); forward##u(lm); setTransformArgs(_forward##u);	}
@@ -63,25 +60,23 @@ private:
 
 	cl_mem _z = nullptr, _zp = nullptr, _w = nullptr, _carry = nullptr;
 
-#if defined(VALID)
+#if defined(SHORT_FUNC)
 	cl_kernel _forward4 = nullptr, _backward4 = nullptr, _forward4_0 = nullptr, _backward4_0 = nullptr;
 	cl_kernel _square2x2 = nullptr, _square4 = nullptr, _square8 = nullptr;
-	cl_kernel _fwd8p = nullptr;
 	cl_kernel _mul2x2 = nullptr, _mul4 = nullptr, _mul8 = nullptr;
-#endif
+	cl_kernel _fwd8p = nullptr;
+#else
 	cl_kernel _forward64_0 = nullptr, _forward256_0 = nullptr, _forward1024_0 = nullptr;
 	cl_kernel _backward64_0 = nullptr, _backward256_0 = nullptr, _backward1024_0 = nullptr;
 	cl_kernel _forward64_11 = nullptr, _backward64_11 = nullptr;
-#if defined(VALID)
-	cl_kernel _forward64 = nullptr, _forward256 = nullptr, _forward1024 = nullptr;
-	cl_kernel _backward64 = nullptr, _backward256 = nullptr, _backward1024 = nullptr;
-#endif
+
 	cl_kernel _square32 = nullptr, _square64 = nullptr, _square128 = nullptr, _square256 = nullptr;
 	cl_kernel _square512 = nullptr, _square1024 = nullptr, _square2048 = nullptr, _square4096 = nullptr;
-	cl_kernel _fwd32p = nullptr, _fwd64p = nullptr, _fwd128p = nullptr, _fwd256p = nullptr;
-	cl_kernel _fwd512p = nullptr, _fwd1024p = nullptr, _fwd2048p = nullptr, _fwd4096p = nullptr;
 	cl_kernel _mul32 = nullptr, _mul64 = nullptr, _mul128 = nullptr, _mul256 = nullptr;
 	cl_kernel _mul512 = nullptr, _mul1024 = nullptr, _mul2048 = nullptr, _mul4096 = nullptr;
+	cl_kernel _fwd32p = nullptr, _fwd64p = nullptr, _fwd128p = nullptr, _fwd256p = nullptr;
+	cl_kernel _fwd512p = nullptr, _fwd1024p = nullptr, _fwd2048p = nullptr, _fwd4096p = nullptr;
+#endif
 
 	cl_kernel _carry_dup = nullptr, _carry_complete = nullptr, _mul_scalar = nullptr;
 	cl_kernel _set = nullptr, _copy = nullptr, _copyp = nullptr;
@@ -236,7 +231,7 @@ public:
 #if defined(ocl_debug)
 		std::cout << "Create ocl kernels." << std::endl;
 #endif
-#if defined(VALID)
+#if defined(SHORT_FUNC)
 		CREATE_TRANSFORM_KERNEL(forward4);
 		CREATE_TRANSFORM_KERNEL(backward4);
 		CREATE_TRANSFORM_KERNEL(forward4_0);
@@ -246,56 +241,81 @@ public:
 		CREATE_TRANSFORM_KERNEL(square4);
 		CREATE_TRANSFORM_KERNEL(square8);
 
-		CREATE_TRANSFORM_KERNELP(fwd8p);
-
 		CREATE_MUL_KERNEL(mul2x2);
 		CREATE_MUL_KERNEL(mul4);
 		CREATE_MUL_KERNEL(mul8);
-#endif
 
-#if !defined(CHECK_RADIX4_FUNCTIONS)
-		CREATE_TRANSFORM_KERNEL(forward64_0);
-		CREATE_TRANSFORM_KERNEL(backward64_0);
-		CREATE_TRANSFORM_KERNEL(forward256_0);
-		CREATE_TRANSFORM_KERNEL(backward256_0);
-		CREATE_TRANSFORM_KERNEL(forward1024_0);
-		CREATE_TRANSFORM_KERNEL(backward1024_0);
-		CREATE_TRANSFORM_KERNEL(forward64_11);
-		CREATE_TRANSFORM_KERNEL(backward64_11);
-#if defined(VALID)
-		CREATE_TRANSFORM_KERNEL(forward64);
-		CREATE_TRANSFORM_KERNEL(backward64);
-		CREATE_TRANSFORM_KERNEL(forward256);
-		CREATE_TRANSFORM_KERNEL(backward256);
-		CREATE_TRANSFORM_KERNEL(forward1024);
-		CREATE_TRANSFORM_KERNEL(backward1024);
-#endif
-		CREATE_TRANSFORM_KERNEL(square32);
-		CREATE_TRANSFORM_KERNEL(square64);
-		CREATE_TRANSFORM_KERNEL(square128);
-		CREATE_TRANSFORM_KERNEL(square256);
-		CREATE_TRANSFORM_KERNEL(square512);
-		CREATE_TRANSFORM_KERNEL(square1024);
-		CREATE_TRANSFORM_KERNEL(square2048);
-		CREATE_TRANSFORM_KERNEL(square4096);
+		CREATE_TRANSFORM_KERNELP(fwd8p);
+#else
+		if ((LN <= 17) || (LN == 23))
+		{
+			CREATE_TRANSFORM_KERNEL(forward64_0);
+			CREATE_TRANSFORM_KERNEL(backward64_0);
+		}
+		if ((LN >= 18) && (LN <= 20))
+		{
+			CREATE_TRANSFORM_KERNEL(forward256_0);
+			CREATE_TRANSFORM_KERNEL(backward256_0);
+		}
+		if ((LN >= 21) && (LN <= 22))
+		{
+			CREATE_TRANSFORM_KERNEL(forward1024_0);
+			CREATE_TRANSFORM_KERNEL(backward1024_0);
+		}
+		if (LN == 23)
+		{
+			CREATE_TRANSFORM_KERNEL(forward64_11);
+			CREATE_TRANSFORM_KERNEL(backward64_11);
+		}
 
-		CREATE_TRANSFORM_KERNELP(fwd32p);
-		CREATE_TRANSFORM_KERNELP(fwd64p);
-		CREATE_TRANSFORM_KERNELP(fwd128p);
-		CREATE_TRANSFORM_KERNELP(fwd256p);
-		CREATE_TRANSFORM_KERNELP(fwd512p);
-		CREATE_TRANSFORM_KERNELP(fwd1024p);
-		CREATE_TRANSFORM_KERNELP(fwd2048p);
-		CREATE_TRANSFORM_KERNELP(fwd4096p);
-
-		CREATE_MUL_KERNEL(mul32);
-		CREATE_MUL_KERNEL(mul64);
-		CREATE_MUL_KERNEL(mul128);
-		CREATE_MUL_KERNEL(mul256);
-		CREATE_MUL_KERNEL(mul512);
-		CREATE_MUL_KERNEL(mul1024);
-		CREATE_MUL_KERNEL(mul2048);
-		CREATE_MUL_KERNEL(mul4096);
+		if (LN == 11)
+		{
+			CREATE_TRANSFORM_KERNEL(square32);
+			CREATE_MUL_KERNEL(mul32);
+			CREATE_TRANSFORM_KERNELP(fwd32p);
+		}
+		if (LN == 12)
+		{
+			CREATE_TRANSFORM_KERNEL(square64);
+			CREATE_MUL_KERNEL(mul64);
+			CREATE_TRANSFORM_KERNELP(fwd64p);
+		}
+		if (LN == 13)
+		{
+			CREATE_TRANSFORM_KERNEL(square128);
+			CREATE_MUL_KERNEL(mul128);
+			CREATE_TRANSFORM_KERNELP(fwd128p);
+		}
+		if (LN == 14)
+		{
+			CREATE_TRANSFORM_KERNEL(square256);
+			CREATE_MUL_KERNEL(mul256);
+			CREATE_TRANSFORM_KERNELP(fwd256p);
+		}
+		if (LN == 15)
+		{
+			CREATE_TRANSFORM_KERNEL(square512);
+			CREATE_MUL_KERNEL(mul512);
+			CREATE_TRANSFORM_KERNELP(fwd512p);
+		}
+		if ((LN == 16) || (LN == 18))
+		{
+			CREATE_TRANSFORM_KERNEL(square1024);
+			CREATE_MUL_KERNEL(mul1024);
+			CREATE_TRANSFORM_KERNELP(fwd1024p);
+		}
+		if ((LN >= 17) && (LN % 2 != 0))
+		{
+			CREATE_TRANSFORM_KERNEL(square2048);
+			CREATE_MUL_KERNEL(mul2048);
+			CREATE_TRANSFORM_KERNELP(fwd2048p);
+		}
+		if ((LN >= 20) && (LN % 2 == 0))
+		{
+			CREATE_TRANSFORM_KERNEL(square4096);
+			CREATE_MUL_KERNEL(mul4096);
+			CREATE_TRANSFORM_KERNELP(fwd4096p);
+		}
 #endif
 		CREATE_KERNEL_CARRY(carry_dup);
 		CREATE_KERNEL_CARRY(carry_complete);
@@ -359,26 +379,32 @@ private:
 		_executeKernel(kernel, _prm_count * n_s, localWorkSize);
 	}
 
-#if defined(VALID)
+	void setTransformArgs(cl_kernel & kernel, const bool isMultiplier = true)
+	{
+		_setKernelArg(kernel, 0, sizeof(cl_mem), isMultiplier ? &_z : &_zp);
+	}
+
+#if defined(SHORT_FUNC)
 	void forward4(const int lm) { ek_fb(_forward4, lm - LVSIZE, 0, 4 * VSIZE); }
 	void backward4(const int lm) { ek_fb(_backward4, lm - LVSIZE, 0, 4 * VSIZE); }
 	void forward4_0() { ek(_forward4_0, 0, 4 * VSIZE); }
 	void backward4_0() { ek(_backward4_0, 0, 4 * VSIZE); }
+	DEFINE_FORWARDP(4);
+	DEFINE_FORWARDPn(4, 0);
 
 	void square4() { ek(_square4, 0, 4 * VSIZE); }
 	void mul4() { ek(_mul4, 0, 4 * VSIZE); }
 	
 #if VSIZE == 1
 	void square8() { forward4(1); ek(_square2x2, 0, 4); backward4(1); }
-	void fwd8p() { forward4p(1); }
 	void mul8() { forward4(1); ek(_mul2x2, 0, 4); backward4(1); }
+	void fwd8p() { forward4p(1); }
 #else
 	void square8() { ek(_square8, 0, 4 * VSIZE); }
-	void fwd8p() { ek(_fwd8p, 0, 4 * VSIZE); }
 	void mul8() { ek(_mul8, 0, 4 * VSIZE); }
+	void fwd8p() { ek(_fwd8p, 0, 4 * VSIZE); }
 #endif
-#endif
-
+#else
 	DEFINE_FORWARDn(64, 0);
 	DEFINE_BACKWARDn(64, 0);
 	DEFINE_FORWARDn(256, 0);
@@ -387,14 +413,12 @@ private:
 	DEFINE_BACKWARDn(1024, 0);
 	DEFINE_FORWARDn(64, 11);
 	DEFINE_BACKWARDn(64, 11);
-#if defined(VALID)
-	DEFINE_FORWARD(64);
-	DEFINE_BACKWARD(64);
-	DEFINE_FORWARD(256);
-	DEFINE_BACKWARD(256);
-	DEFINE_FORWARD(1024);
-	DEFINE_BACKWARD(1024);
-#endif
+
+	DEFINE_FORWARDPn(64, 0);
+	DEFINE_FORWARDPn(256, 0);
+	DEFINE_FORWARDPn(1024, 0);
+	DEFINE_FORWARDPn(64, 11);
+
 	DEFINE_SQUARE(32);
 	DEFINE_SQUARE(64);
 	DEFINE_SQUARE(128);
@@ -403,15 +427,6 @@ private:
 	DEFINE_SQUARE(1024);
 	DEFINE_SQUARE(2048);
 	DEFINE_SQUARE(4096);
-
-	DEFINE_FWDP(32);
-	DEFINE_FWDP(64);
-	DEFINE_FWDP(128);
-	DEFINE_FWDP(256);
-	DEFINE_FWDP(512);
-	DEFINE_FWDP(1024);
-	DEFINE_FWDP(2048);
-	DEFINE_FWDP(4096);
 
 	DEFINE_MUL(32);
 	DEFINE_MUL(64);
@@ -422,44 +437,26 @@ private:
 	DEFINE_MUL(2048);
 	DEFINE_MUL(4096);
 
-	void setTransformArgs(cl_kernel & kernel, const bool isMultiplier = true)
-	{
-		_setKernelArg(kernel, 0, sizeof(cl_mem), isMultiplier ? &_z : &_zp);
-	}
-
-#if defined(VALID)
-	DEFINE_FORWARDP(4);
-	DEFINE_FORWARDPn(4, 0);
+	DEFINE_FWDP(32);
+	DEFINE_FWDP(64);
+	DEFINE_FWDP(128);
+	DEFINE_FWDP(256);
+	DEFINE_FWDP(512);
+	DEFINE_FWDP(1024);
+	DEFINE_FWDP(2048);
+	DEFINE_FWDP(4096);
 #endif
-	DEFINE_FORWARDPn(64, 0);
-	DEFINE_FORWARDPn(256, 0);
-	DEFINE_FORWARDPn(1024, 0);
-	DEFINE_FORWARDPn(64, 11);
-#if defined(VALID)
-	DEFINE_FORWARDP(64);
-	DEFINE_FORWARDP(256);
-	DEFINE_FORWARDP(1024);
-#endif
-
-#if defined(VALID)
-	void _mul(const bool is_square)
-	{
-#if defined(CHECK_RADIX4_FUNCTIONS)
-		int lm = LN;
-		lm -= 2; forward4_0();
-		while (lm > 3) { lm -= 2; forward4(lm); }
-		if (is_square) { if (lm == 3) square8(); else square4(); } else { if (lm == 3) mul8(); else mul4(); }
-		while (lm < LN - 2) { backward4(lm); lm += 2; }
-		backward4_0(); lm += 2;
-#endif
-	}
-#endif	// VALID
 
 public:
 	void square()
 	{
-#if defined(VALID)
-		_mul(true);
+#if defined(SHORT_FUNC)
+		int lm = LN;
+		lm -= 2; forward4_0();
+		while (lm > 3) { lm -= 2; forward4(lm); }
+		if (lm == 3) square8(); else square4();
+		while (lm < LN - 2) { backward4(lm); lm += 2; }
+		backward4_0(); lm += 2;
 #else
 		if      (LN == 11) { forward64_0(); square32(); backward64_0(); }
 		else if (LN == 12) { forward64_0(); square64(); backward64_0(); }
@@ -479,8 +476,13 @@ public:
 
 	void mul()
 	{
-#if defined(VALID)
-		_mul(false);
+#if defined(SHORT_FUNC)
+		int lm = LN;
+		lm -= 2; forward4_0();
+		while (lm > 3) { lm -= 2; forward4(lm); }
+		if (lm == 3) mul8(); else mul4();
+		while (lm < LN - 2) { backward4(lm); lm += 2; }
+		backward4_0(); lm += 2;
 #else
 		if      (LN == 11) { forward64_0(); mul32(); backward64_0(); }
 		else if (LN == 12) { forward64_0(); mul64(); backward64_0(); }
@@ -504,7 +506,7 @@ public:
 		_setKernelArg(_copyp, 2, sizeof(uint_32), &rx);
 		_executeKernel(_copyp, _prm_count << (LN - 2));
 
-#if defined(CHECK_RADIX4_FUNCTIONS)
+#if defined(SHORT_FUNC)
 		int lm = LN;
 		lm -= 2; forward4p_0();
 		while (lm > 3) { lm -= 2; forward4p(lm); }

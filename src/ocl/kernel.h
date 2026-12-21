@@ -63,7 +63,7 @@ static const char * const src_ocl_kernel = \
 "#define CHUNK64 		4\n" \
 "#define CHUNK256		4\n" \
 "#define CHUNK1024		1\n" \
-"#define ALL_FUNC		1\n" \
+"#define SHORT_FUNC		1\n" \
 "#endif\n" \
 "\n" \
 "typedef uint	sz_t;\n" \
@@ -524,23 +524,16 @@ static const char * const src_ocl_kernel = \
 "	BCK2v4(z[0], z[1], win);\n" \
 "}\n" \
 "\n" \
-"// --- inverse of roots is wi[s + j] or w[s + s - j - 1] ---\n" \
-"\n" \
 "#define DECLARE_W1(sj)			const ZP w1 = w[sj];\n" \
 "#define DECLARE_W2(sj)			ZP w2[2]; { const ZP2 t = ((__global const ZP2 *)w)[sj]; w2[0] = t.s0; w2[1] = t.s1; }\n" \
 "#define DECLARE_W12(sj)			DECLARE_W1(sj); DECLARE_W2(sj);\n" \
 "#define DECLARE_W1_2(sj)		ZP w1[2]; { const ZP2 t = ((__global const ZP2 *)w)[sj]; w1[0] = t.s0; w1[1] = t.s1; }\n" \
 "\n" \
-"#define DECLARE_WIN1(sji)		const ZP win1 = wi[sji];\n" \
-"#if defined(USE_WI)\n" \
-"#define DECLARE_IVAR(s, j)		const sz_t sji = s + j; __global const ZP * restrict const wi = &w[WI_SHFT];\n" \
-"#define DECLARE_WIN2(sji)		ZP win2[2]; { const ZP2 t = ((__global const ZP2 *)wi)[sji]; win2[0] = t.s0; win2[1] = t.s1; }\n" \
-"#define DECLARE_WIN1_2(sji)		ZP win1[2]; { const ZP2 t = ((__global const ZP2 *)wi)[sji]; win1[0] = t.s0; win1[1] = t.s1; }\n" \
-"#else\n" \
-"#define DECLARE_IVAR(s, j)		const sz_t sji = s + s - j - 1; __global const ZP * restrict const wi = w;\n" \
-"#define DECLARE_WIN2(sji)		ZP win2[2]; { const ZP2 t = ((__global const ZP2 *)wi)[sji]; win2[0] = t.s1; win2[1] = t.s0; }\n" \
-"#define DECLARE_WIN1_2(sji)		ZP win1[2]; { const ZP2 t = ((__global const ZP2 *)wi)[sji]; win1[0] = t.s1; win1[1] = t.s0; }\n" \
-"#endif\n" \
+"// --- inverse of roots is w[2 * s - j - 1] ---\n" \
+"#define DECLARE_WIN1(sji)		const ZP win1 = w[sji];\n" \
+"#define DECLARE_WIN2(sji)		ZP win2[2]; { const ZP2 t = ((__global const ZP2 *)w)[sji]; win2[0] = t.s1; win2[1] = t.s0; }\n" \
+"#define DECLARE_WIN1_2(sji)		ZP win1[2]; { const ZP2 t = ((__global const ZP2 *)w)[sji]; win1[0] = t.s1; win1[1] = t.s0; }\n" \
+"\n" \
 "#define DECLARE_WIN12(sj)		DECLARE_WIN1(sj); DECLARE_WIN2(sj);\n" \
 "\n" \
 "// --- vector size (1, 2 or 4) ---\n" \
@@ -579,7 +572,7 @@ static const char * const src_ocl_kernel = \
 "\n" \
 "// --- transform/inline global mem ---\n" \
 "\n" \
-"#if defined(ALL_FUNC)\n" \
+"#if defined(SHORT_FUNC)\n" \
 "\n" \
 "// --- v1\n" \
 "\n" \
@@ -684,7 +677,7 @@ static const char * const src_ocl_kernel = \
 "	_storeg4(4, z, 1, zl);\n" \
 "}\n" \
 "\n" \
-"#endif // ALL_FUNC\n" \
+"#else	// SHORT_FUNC\n" \
 "\n" \
 "// --- transform/inline local & global mem ---\n" \
 "\n" \
@@ -724,7 +717,7 @@ static const char * const src_ocl_kernel = \
 "	_storeg(4, z, mg, zl);\n" \
 "}\n" \
 "\n" \
-"INLINE void backward_4(const uint2_32 pq, const sz_t m, __local VTYPE * restrict const Z, __global const ZP * restrict const wi, const sz_t sji)\n" \
+"INLINE void backward_4(const uint2_32 pq, const sz_t m, __local VTYPE * restrict const Z, __global const ZP * restrict const w, const sz_t sji)\n" \
 "{\n" \
 "	DECLARE_WIN12(sji);\n" \
 "	barrier(CLK_LOCAL_MEM_FENCE);\n" \
@@ -734,7 +727,7 @@ static const char * const src_ocl_kernel = \
 "}\n" \
 "\n" \
 "INLINE void backward_4i(const uint2_32 pq, const sz_t ml, __local VTYPE * restrict const Z, const sz_t mg,\n" \
-"	__global const VTYPE * restrict const z, __global const ZP * restrict const wi, const sz_t sji)\n" \
+"	__global const VTYPE * restrict const z, __global const ZP * restrict const w, const sz_t sji)\n" \
 "{\n" \
 "	DECLARE_WIN12(sji);\n" \
 "	VTYPE zl[4]; _loadg(4, zl, z, mg);\n" \
@@ -743,7 +736,7 @@ static const char * const src_ocl_kernel = \
 "}\n" \
 "\n" \
 "INLINE void backward_4o(const uint2_32 pq, const sz_t mg, __global VTYPE * restrict const z, const sz_t ml,\n" \
-"	__local const VTYPE * restrict const Z, __global const ZP * restrict const wi, const sz_t sji)\n" \
+"	__local const VTYPE * restrict const Z, __global const ZP * restrict const w, const sz_t sji)\n" \
 "{\n" \
 "	DECLARE_WIN12(sji);\n" \
 "	barrier(CLK_LOCAL_MEM_FENCE);\n" \
@@ -855,8 +848,7 @@ static const char * const src_ocl_kernel = \
 "\n" \
 "// --- v4\n" \
 "\n" \
-"INLINE void square_4x4(const uint2_32 pq, __local ZP4 * restrict const Z,\n" \
-"	__global const ZP * restrict const w, __global const ZP * restrict const wi, const sz_t sj, const sz_t sji)\n" \
+"INLINE void square_4x4(const uint2_32 pq, __local ZP4 * restrict const Z, __global const ZP * restrict const w, const sz_t sj, const sz_t sji)\n" \
 "{\n" \
 "	DECLARE_W1_2(sj);\n" \
 "	barrier(CLK_LOCAL_MEM_FENCE);\n" \
@@ -866,8 +858,7 @@ static const char * const src_ocl_kernel = \
 "	_storel4(4, Z, 1, zl);\n" \
 "}\n" \
 "\n" \
-"INLINE void square_8x2(const uint2_32 pq, __local ZP4 * restrict const Z,\n" \
-"	__global const ZP * restrict const w, __global const ZP * restrict const wi, const sz_t sj, const sz_t sji)\n" \
+"INLINE void square_8x2(const uint2_32 pq, __local ZP4 * restrict const Z, __global const ZP * restrict const w, const sz_t sj, const sz_t sji)\n" \
 "{\n" \
 "	DECLARE_W1_2(sj);\n" \
 "	DECLARE_WIN1_2(sji);\n" \
@@ -878,8 +869,8 @@ static const char * const src_ocl_kernel = \
 "	_storel4(4, Z, 1, zl);\n" \
 "}\n" \
 "\n" \
-"INLINE void fwd8x2_write(const uint2_32 pq, const sz_t mg, __global ZP4 * restrict const z,\n" \
-"	__local const ZP4 * restrict const Z, __global const ZP * restrict const w, const sz_t sj)\n" \
+"INLINE void fwd8x2_write(const uint2_32 pq, const sz_t mg, __global ZP4 * restrict const z, __local const ZP4 * restrict const Z,\n" \
+"	__global const ZP * restrict const w, const sz_t sj)\n" \
 "{\n" \
 "	DECLARE_W1_2(sj);\n" \
 "	barrier(CLK_LOCAL_MEM_FENCE);\n" \
@@ -890,7 +881,7 @@ static const char * const src_ocl_kernel = \
 "}\n" \
 "\n" \
 "INLINE void mul_4x4(const uint2_32 pq, __local ZP4 * restrict const Z, const sz_t mg, const __global ZP4 * restrict const zp,\n" \
-"	__global const ZP * restrict const w, __global const ZP * restrict const wi, const sz_t sj, const sz_t sji)\n" \
+"	__global const ZP * restrict const w, const sz_t sj, const sz_t sji)\n" \
 "{\n" \
 "	DECLARE_W1_2(sj);\n" \
 "	ZP4 zpl[4]; _loadg4(4, zpl, zp, mg);\n" \
@@ -902,7 +893,7 @@ static const char * const src_ocl_kernel = \
 "}\n" \
 "\n" \
 "INLINE void mul_8x2(const uint2_32 pq, __local ZP4 * restrict const Z, const sz_t mg, const __global ZP4 * restrict const zp,\n" \
-"	__global const ZP * restrict const w, __global const ZP * restrict const wi, const sz_t sj, const sz_t sji)\n" \
+"	__global const ZP * restrict const w, const sz_t sj, const sz_t sji)\n" \
 "{\n" \
 "	DECLARE_W1_2(sj);\n" \
 "	DECLARE_WIN1_2(sji);\n" \
@@ -917,10 +908,10 @@ static const char * const src_ocl_kernel = \
 "// --- v1, v2, v4 -- no barrier\n" \
 "\n" \
 "INLINE void square_4(const uint2_32 pq, __local VTYPE * restrict const Z,\n" \
-"	__global const ZP * restrict const w, __global const ZP * restrict const wi, const sz_t sj, const sz_t sji)\n" \
+"	__global const ZP * restrict const w, const sz_t sj, const sz_t sji)\n" \
 "{\n" \
 "#if VSIZE == 4\n" \
-"	square_4x4(pq, Z, w, wi, sj, sji);\n" \
+"	square_4x4(pq, Z, w, sj, sji);\n" \
 "#elif VSIZE == 2\n" \
 "	square_4x2(pq, Z, w[sj]);\n" \
 "#else\n" \
@@ -929,10 +920,10 @@ static const char * const src_ocl_kernel = \
 "}\n" \
 "\n" \
 "INLINE void mul_4(const uint2_32 pq, __local VTYPE * restrict const Z, const sz_t mg, const __global VTYPE * restrict const zp,\n" \
-"	__global const ZP * restrict const w, __global const ZP * restrict const wi, const sz_t sj, const sz_t sji)\n" \
+"	__global const ZP * restrict const w, const sz_t sj, const sz_t sji)\n" \
 "{\n" \
 "#if VSIZE == 4\n" \
-"	mul_4x4(pq, Z, mg, zp, w, wi, sj, sji);\n" \
+"	mul_4x4(pq, Z, mg, zp, w, sj, sji);\n" \
 "#elif VSIZE == 2\n" \
 "	mul_4x2(pq, Z, mg, zp, w[sj]);\n" \
 "#else\n" \
@@ -943,12 +934,12 @@ static const char * const src_ocl_kernel = \
 "// --- v2, v4 -- no barrier\n" \
 "\n" \
 "INLINE void square_8(const uint2_32 pq, __local VTYPE * restrict const Z,\n" \
-"	__global const ZP * restrict const w, __global const ZP * restrict const wi, const sz_t sj, const sz_t sji)\n" \
+"	__global const ZP * restrict const w, const sz_t sj, const sz_t sji)\n" \
 "{\n" \
 "#if VSIZE == 4\n" \
-"	square_8x2(pq, Z, w, wi, sj, sji);\n" \
+"	square_8x2(pq, Z, w, sj, sji);\n" \
 "#elif VSIZE == 2\n" \
-"	square_8x1(pq, Z, w[sj], wi[sji]);\n" \
+"	square_8x1(pq, Z, w[sj], w[sji]);\n" \
 "#endif\n" \
 "}\n" \
 "\n" \
@@ -963,14 +954,16 @@ static const char * const src_ocl_kernel = \
 "}\n" \
 "\n" \
 "INLINE void mul_8(const uint2_32 pq, __local VTYPE * restrict const Z, const sz_t mg, const __global VTYPE * restrict const zp,\n" \
-"	__global const ZP * restrict const w, __global const ZP * restrict const wi, const sz_t sj, const sz_t sji)\n" \
+"	__global const ZP * restrict const w, const sz_t sj, const sz_t sji)\n" \
 "{\n" \
 "#if VSIZE == 4\n" \
-"	mul_8x2(pq, Z, mg, zp, w, wi, sj, sji);\n" \
+"	mul_8x2(pq, Z, mg, zp, w, sj, sji);\n" \
 "#elif VSIZE == 2\n" \
-"	mul_8x1(pq, Z, mg, zp, w[sj], wi[sji]);\n" \
+"	mul_8x1(pq, Z, mg, zp, w[sj], w[sji]);\n" \
 "#endif\n" \
 "}\n" \
+"\n" \
+"#endif	// SHORT_FUNC\n" \
 "\n" \
 "// --- transform/macro ---\n" \
 "\n" \
@@ -1014,7 +1007,7 @@ static const char * const src_ocl_kernel = \
 "\n" \
 "// --- transform without local mem ---\n" \
 "\n" \
-"#if defined(ALL_FUNC)\n" \
+"#if defined(SHORT_FUNC)\n" \
 "\n" \
 "__kernel\n" \
 "void forward4(__global VTYPE * restrict const zg, __global const ZP * restrict const wg, const int lm, const unsigned int s)\n" \
@@ -1032,7 +1025,7 @@ static const char * const src_ocl_kernel = \
 "void backward4(__global VTYPE * restrict const zg, __global const ZP * restrict const wg, const int lm, const unsigned int s)\n" \
 "{\n" \
 "	DECLARE_VAR_REG();\n" \
-"	const sz_t m = (sz_t)(1) << lm, j = id >> lm, k = 3 * (id & ~(m - 1)) + id; DECLARE_IVAR(s, j);\n" \
+"	const sz_t m = (sz_t)(1) << lm, j = id >> lm, sji = 2 * s - j - 1, k = 3 * (id & ~(m - 1)) + id;\n" \
 "\n" \
 "	DECLARE_WIN12(sji);\n" \
 "	VTYPE zl[4]; _loadg(4, zl, &z[k], m);\n" \
@@ -1127,14 +1120,14 @@ static const char * const src_ocl_kernel = \
 "void square8(__global VTYPE * restrict const zg, __global const ZP * restrict const wg)\n" \
 "{\n" \
 "	DECLARE_VAR_REG();\n" \
-"	const sz_t j = id, k = 4 * id, sj = N_SZ / 4 / VSIZE + j; DECLARE_IVAR(N_SZ / 4 / VSIZE, j);\n" \
+"	const sz_t j = id, k = 4 * id, sj = N_SZ / 4 / VSIZE + j, sji = 2 * (N_SZ / 4 / VSIZE) - j - 1;\n" \
 "\n" \
 "#if VSIZE == 4\n" \
 "	DECLARE_W1_2(sj);\n" \
 "	DECLARE_WIN1_2(sji);\n" \
 "	square8x2io(pq, &z[k], w1, win1);\n" \
 "#elif VSIZE == 2\n" \
-"	square8x1io(pq, &z[k], w[sj], wi[sji]);\n" \
+"	square8x1io(pq, &z[k], w[sj], w[sji]);\n" \
 "#endif\n" \
 "}\n" \
 "\n" \
@@ -1157,22 +1150,20 @@ static const char * const src_ocl_kernel = \
 "{\n" \
 "	DECLARE_VAR_REG();\n" \
 "	DECLARE_VARP_REG();\n" \
-"	const sz_t j = id, k = 4 * id, sj = N_SZ / 4 / VSIZE + j; DECLARE_IVAR(N_SZ / 4 / VSIZE, j);\n" \
+"	const sz_t j = id, k = 4 * id, sj = N_SZ / 4 / VSIZE + j, sji = 2 * (N_SZ / 4 / VSIZE) - j - 1;\n" \
 "\n" \
 "#if VSIZE == 4\n" \
 "	DECLARE_W1_2(sj);\n" \
 "	DECLARE_WIN1_2(sji);\n" \
 "	mul8x2io(pq, &z[k], &zp[k], w1, win1);\n" \
 "#elif VSIZE == 2\n" \
-"	mul8x1io(pq, &z[k], &zp[k], w[sj], wi[sji]);\n" \
+"	mul8x1io(pq, &z[k], &zp[k], w[sj], w[sji]);\n" \
 "#endif\n" \
 "}\n" \
 "\n" \
-"#endif // ALL_FUNC\n" \
+"#else // SHORT_FUNC\n" \
 "\n" \
 "// --- transform ---\n" \
-"\n" \
-"#if !defined(SHORT_FUNC)\n" \
 "\n" \
 "#define DECLARE_VAR(B_N, CHUNK_N) \\\n" \
 "	/* threadIdx < B_N */ \\\n" \
@@ -1186,7 +1177,7 @@ static const char * const src_ocl_kernel = \
 "	\\\n" \
 "	const sz_t ki = blockIdx + blockIdx_mm * (B_N * 3 - 1) + idx_mm, ko = blockIdx - blockIdx_mm + idx_mm * 4; \\\n" \
 "	\\\n" \
-"	const sz_t sj = s + idx_m; DECLARE_IVAR(s, idx_m);\n" \
+"	const sz_t sj = s + idx_m, sji = 2 * s - idx_m - 1;\n" \
 "\n" \
 "#define DECLARE_VAR_FORWARD() \\\n" \
 "	__global VTYPE * restrict const zi = &z[ki]; \\\n" \
@@ -1212,7 +1203,7 @@ static const char * const src_ocl_kernel = \
 "	DECLARE_VAR(B_N, CHUNK_N); \\\n" \
 "	DECLARE_VAR_BACKWARD(); \\\n" \
 "	\\\n" \
-"	backward_4i(pq, 1 * CHUNK_N, &Zi[CHUNK_N * 4 * threadIdx], (sz_t)1 << lm, zi, wi, sji / 1);\n" \
+"	backward_4i(pq, 1 * CHUNK_N, &Zi[CHUNK_N * 4 * threadIdx], (sz_t)1 << lm, zi, w, sji / 1);\n" \
 "\n" \
 "// -----------------\n" \
 "\n" \
@@ -1230,16 +1221,14 @@ static const char * const src_ocl_kernel = \
 "	forward_4(pq, 4 * CHUNK64, &Zi[CHUNK64 * k4], w, sj / 4); \\\n" \
 "	forward_4o(pq, (sz_t)1 << lm, zo, 1 * CHUNK64, &Zi[CHUNK64 * 4 * threadIdx], w, sj / 1);\n" \
 "\n" \
-"#if defined(ALL_FUNC)\n" \
-"__kernel\n" \
-"ATTR_64()\n" \
-"void forward64(__global VTYPE * restrict const zg, __global const ZP * restrict const wg, const int lm, const unsigned int s)\n" \
-"{\n" \
-"	__local VTYPE Z[4 * B_64 * CHUNK64];\n" \
-"	FORWARD_I(B_64, CHUNK64);\n" \
-"	FORWARD_64();\n" \
-"}\n" \
-"#endif\n" \
+"// __kernel\n" \
+"// ATTR_64()\n" \
+"// void forward64(__global VTYPE * restrict const zg, __global const ZP * restrict const wg, const int lm, const unsigned int s)\n" \
+"// {\n" \
+"// 	__local VTYPE Z[4 * B_64 * CHUNK64];\n" \
+"// 	FORWARD_I(B_64, CHUNK64);\n" \
+"// 	FORWARD_64();\n" \
+"// }\n" \
 "\n" \
 "__kernel\n" \
 "ATTR_64()\n" \
@@ -1265,17 +1254,15 @@ static const char * const src_ocl_kernel = \
 "	__local VTYPE Z[4 * B_64 * CHUNK64]; \\\n" \
 "	BACKWARD_I(B_64, CHUNK64); \\\n" \
 "	const sz_t k4 = ((4 * threadIdx) & ~(4 * 4 - 1)) + (threadIdx % 4); \\\n" \
-"	backward_4(pq, 4 * CHUNK64, &Zi[CHUNK64 * k4], wi, sji / 4);\n" \
+"	backward_4(pq, 4 * CHUNK64, &Zi[CHUNK64 * k4], w, sji / 4);\n" \
 "\n" \
-"#if defined(ALL_FUNC)\n" \
-"__kernel\n" \
-"ATTR_64()\n" \
-"void backward64(__global VTYPE * restrict const zg, __global const ZP * restrict const wg, const int lm, const unsigned int s)\n" \
-"{\n" \
-"	BACKWARD_64();\n" \
-"	backward_4o(pq, B_64 << lm, zo, B_64 * CHUNK64, &Z[i], wi, sji / B_64);\n" \
-"}\n" \
-"#endif\n" \
+"// __kernel\n" \
+"// ATTR_64()\n" \
+"// void backward64(__global VTYPE * restrict const zg, __global const ZP * restrict const wg, const int lm, const unsigned int s)\n" \
+"// {\n" \
+"// 	BACKWARD_64();\n" \
+"// 	backward_4o(pq, B_64 << lm, zo, B_64 * CHUNK64, &Z[i], w, sji / B_64);\n" \
+"// }\n" \
 "\n" \
 "__kernel\n" \
 "ATTR_64()\n" \
@@ -1292,7 +1279,7 @@ static const char * const src_ocl_kernel = \
 "{\n" \
 "	const int lm = 11 - LVSIZE; const unsigned int s = N_SZ / (4 * VSIZE) >> lm;\n" \
 "	BACKWARD_64();\n" \
-"	backward_4o(pq, B_64 << lm, zo, B_64 * CHUNK64, &Z[i], wi, sji / B_64);\n" \
+"	backward_4o(pq, B_64 << lm, zo, B_64 * CHUNK64, &Z[i], w, sji / B_64);\n" \
 "}\n" \
 "\n" \
 "// -----------------\n" \
@@ -1313,16 +1300,14 @@ static const char * const src_ocl_kernel = \
 "	forward_4(pq, 4 * CHUNK256, &Zi[CHUNK256 * k4], w, sj / 4); \\\n" \
 "	forward_4o(pq, (sz_t)1 << lm, zo, 1 * CHUNK256, &Zi[CHUNK256 * 4 * threadIdx], w, sj / 1);\n" \
 "\n" \
-"#if defined(ALL_FUNC)\n" \
-"__kernel\n" \
-"ATTR_256()\n" \
-"void forward256(__global VTYPE * restrict const zg, __global const ZP * restrict const wg, const int lm, const unsigned int s)\n" \
-"{\n" \
-"	__local VTYPE Z[4 * B_256 * CHUNK256];\n" \
-"	FORWARD_I(B_256, CHUNK256);\n" \
-"	FORWARD_256();\n" \
-"}\n" \
-"#endif\n" \
+"// __kernel\n" \
+"// ATTR_256()\n" \
+"// void forward256(__global VTYPE * restrict const zg, __global const ZP * restrict const wg, const int lm, const unsigned int s)\n" \
+"// {\n" \
+"// 	__local VTYPE Z[4 * B_256 * CHUNK256];\n" \
+"// 	FORWARD_I(B_256, CHUNK256);\n" \
+"// 	FORWARD_256();\n" \
+"// }\n" \
 "\n" \
 "__kernel\n" \
 "ATTR_256()\n" \
@@ -1338,19 +1323,17 @@ static const char * const src_ocl_kernel = \
 "	__local VTYPE Z[4 * B_256 * CHUNK256]; \\\n" \
 "	BACKWARD_I(B_256, CHUNK256); \\\n" \
 "	const sz_t k4 = ((4 * threadIdx) & ~(4 * 4 - 1)) + (threadIdx % 4); \\\n" \
-"	backward_4(pq, 4 * CHUNK256, &Zi[CHUNK256 * k4], wi, sji / 4); \\\n" \
+"	backward_4(pq, 4 * CHUNK256, &Zi[CHUNK256 * k4], w, sji / 4); \\\n" \
 "	const sz_t k16 = ((4 * threadIdx) & ~(4 * 16 - 1)) + (threadIdx % 16); \\\n" \
-"	backward_4(pq, 16 * CHUNK256, &Zi[CHUNK256 * k16], wi, sji / 16);\n" \
+"	backward_4(pq, 16 * CHUNK256, &Zi[CHUNK256 * k16], w, sji / 16);\n" \
 "\n" \
-"#if defined(ALL_FUNC)\n" \
-"__kernel\n" \
-"ATTR_256()\n" \
-"void backward256(__global VTYPE * restrict const zg, __global const ZP * restrict const wg, const int lm, const unsigned int s)\n" \
-"{\n" \
-"	BACKWARD_256();\n" \
-"	backward_4o(pq, B_256 << lm, zo, B_256 * CHUNK256, &Z[i], wi, sji / B_256);\n" \
-"}\n" \
-"#endif\n" \
+"// __kernel\n" \
+"// ATTR_256()\n" \
+"// void backward256(__global VTYPE * restrict const zg, __global const ZP * restrict const wg, const int lm, const unsigned int s)\n" \
+"// {\n" \
+"// 	BACKWARD_256();\n" \
+"// 	backward_4o(pq, B_256 << lm, zo, B_256 * CHUNK256, &Z[i], w, sji / B_256);\n" \
+"// }\n" \
 "\n" \
 "__kernel\n" \
 "ATTR_256()\n" \
@@ -1381,16 +1364,14 @@ static const char * const src_ocl_kernel = \
 "	forward_4(pq, 4 * CHUNK1024, &Zi[CHUNK1024 * k4], w, sj / 4); \\\n" \
 "	forward_4o(pq, (sz_t)1 << lm, zo, 1 * CHUNK1024, &Zi[CHUNK1024 * 4 * threadIdx], w, sj / 1);\n" \
 "\n" \
-"#if defined(ALL_FUNC)\n" \
-"__kernel\n" \
-"ATTR_1024()\n" \
-"void forward1024(__global VTYPE * restrict const zg, __global const ZP * restrict const wg, const int lm, const unsigned int s)\n" \
-"{\n" \
-"	__local VTYPE Z[4 * B_1024 * CHUNK1024];\n" \
-"	FORWARD_I(B_1024, CHUNK1024);\n" \
-"	FORWARD_1024();\n" \
-"}\n" \
-"#endif\n" \
+"// __kernel\n" \
+"// ATTR_1024()\n" \
+"// void forward1024(__global VTYPE * restrict const zg, __global const ZP * restrict const wg, const int lm, const unsigned int s)\n" \
+"// {\n" \
+"// 	__local VTYPE Z[4 * B_1024 * CHUNK1024];\n" \
+"// 	FORWARD_I(B_1024, CHUNK1024);\n" \
+"// 	FORWARD_1024();\n" \
+"// }\n" \
 "\n" \
 "__kernel\n" \
 "ATTR_1024()\n" \
@@ -1406,21 +1387,19 @@ static const char * const src_ocl_kernel = \
 "	__local VTYPE Z[4 * B_1024 * CHUNK1024]; \\\n" \
 "	BACKWARD_I(B_1024, CHUNK1024); \\\n" \
 "	const sz_t k4 = ((4 * threadIdx) & ~(4 * 4 - 1)) + (threadIdx % 4); \\\n" \
-"	backward_4(pq, 4 * CHUNK1024, &Zi[CHUNK1024 * k4], wi, sji / 4); \\\n" \
+"	backward_4(pq, 4 * CHUNK1024, &Zi[CHUNK1024 * k4], w, sji / 4); \\\n" \
 "	const sz_t k16 = ((4 * threadIdx) & ~(4 * 16 - 1)) + (threadIdx % 16); \\\n" \
-"	backward_4(pq, 16 * CHUNK1024, &Zi[CHUNK1024 * k16], wi, sji / 16); \\\n" \
+"	backward_4(pq, 16 * CHUNK1024, &Zi[CHUNK1024 * k16], w, sji / 16); \\\n" \
 "	const sz_t k64 = ((4 * threadIdx) & ~(4 * 64 - 1)) + (threadIdx % 64); \\\n" \
-"	backward_4(pq, 64 * CHUNK1024, &Zi[CHUNK1024 * k64], wi, sji / 64);\n" \
+"	backward_4(pq, 64 * CHUNK1024, &Zi[CHUNK1024 * k64], w, sji / 64);\n" \
 "\n" \
-"#if defined(ALL_FUNC)\n" \
-"__kernel\n" \
-"ATTR_1024()\n" \
-"void backward1024(__global VTYPE * restrict const zg, __global const ZP * restrict const wg, const int lm, const unsigned int s)\n" \
-"{\n" \
-"	BACKWARD_1024();\n" \
-"	backward_4o(pq, B_1024 << lm, zo, B_1024 * CHUNK1024, &Z[i], wi, sji / B_1024);\n" \
-"}\n" \
-"#endif\n" \
+"// __kernel\n" \
+"// ATTR_1024()\n" \
+"// void backward1024(__global VTYPE * restrict const zg, __global const ZP * restrict const wg, const int lm, const unsigned int s)\n" \
+"// {\n" \
+"// 	BACKWARD_1024();\n" \
+"// 	backward_4o(pq, B_1024 << lm, zo, B_1024 * CHUNK1024, &Z[i], w, sji / B_1024);\n" \
+"// }\n" \
 "\n" \
 "__kernel\n" \
 "ATTR_1024()\n" \
@@ -1440,7 +1419,7 @@ static const char * const src_ocl_kernel = \
 "	\\\n" \
 "	DECLARE_VAR_REG(); \\\n" \
 "	const sz_t local_id = id % (L32S / 4 * BLK32), group_id = id / (L32S / 4 * BLK32); \\\n" \
-"	const sz_t j = id, sj = N_SZ / 4 / VSIZE + j; DECLARE_IVAR(N_SZ / 4 / VSIZE, j); \\\n" \
+"	const sz_t j = id, sj = N_SZ / 4 / VSIZE + j, sji = 2 * (N_SZ / 4 / VSIZE) - j - 1; \\\n" \
 "	\\\n" \
 "	const sz_t i32 = (local_id & ~(L32S / 4 - 1)) * 4, i8 = local_id % (L32S / 4); \\\n" \
 "	const sz_t k32 = group_id * L32S * BLK32 + i32 + i8; \\\n" \
@@ -1464,11 +1443,11 @@ static const char * const src_ocl_kernel = \
 "#if VSIZE == 1\n" \
 "	forward_4(pq, 2, Zi2, w, sj / 2);\n" \
 "	square_2x2(pq, Z4, w[sj]);\n" \
-"	backward_4(pq, 2, Zi2, wi, sji / 2);\n" \
+"	backward_4(pq, 2, Zi2, w, sji / 2);\n" \
 "#else\n" \
-"	square_8(pq, Z4, w, wi, sj, sji);\n" \
+"	square_8(pq, Z4, w, sj, sji);\n" \
 "#endif\n" \
-"	backward_4o(pq, L32S / 4, zk, L32S / 4, Zi8, wi, sji / (L32S / 4));\n" \
+"	backward_4o(pq, L32S / 4, zk, L32S / 4, Zi8, w, sji / (L32S / 4));\n" \
 "}\n" \
 "\n" \
 "#define L64S	(64 / VSIZE)\n" \
@@ -1478,7 +1457,7 @@ static const char * const src_ocl_kernel = \
 "	\\\n" \
 "	DECLARE_VAR_REG(); \\\n" \
 "	const sz_t local_id = id % (L64S / 4 * BLK64), group_id = id / (L64S / 4 * BLK64); \\\n" \
-"	const sz_t j = id, sj = N_SZ / 4 / VSIZE + j; DECLARE_IVAR(N_SZ / 4 / VSIZE, j); \\\n" \
+"	const sz_t j = id, sj = N_SZ / 4 / VSIZE + j, sji = 2 * (N_SZ / 4 / VSIZE) - j - 1; \\\n" \
 "	\\\n" \
 "	const sz_t i64 = (local_id & ~(L64S / 4 - 1)) * 4, i16 = local_id % (L64S / 4); \\\n" \
 "	const sz_t k64 = group_id * L64S * BLK64 + i64 + i16; \\\n" \
@@ -1500,9 +1479,9 @@ static const char * const src_ocl_kernel = \
 "\n" \
 "	forward_4i(pq, L64S / 4, Zi16, L64S / 4, zk, w, sj / (L64S / 4));\n" \
 "	forward_4(pq, L64S / 16, Zi4, w, sj / (L64S / 16));\n" \
-"	square_4(pq, Z4, w, wi, sj, sji);\n" \
-"	backward_4(pq, L64S / 16, Zi4, wi, sji / (L64S / 16));\n" \
-"	backward_4o(pq, L64S / 4, zk, L64S / 4, Zi16, wi, sji / (L64S / 4));\n" \
+"	square_4(pq, Z4, w, sj, sji);\n" \
+"	backward_4(pq, L64S / 16, Zi4, w, sji / (L64S / 16));\n" \
+"	backward_4o(pq, L64S / 4, zk, L64S / 4, Zi16, w, sji / (L64S / 4));\n" \
 "}\n" \
 "\n" \
 "#define L128S	(128 / VSIZE)\n" \
@@ -1512,7 +1491,7 @@ static const char * const src_ocl_kernel = \
 "	\\\n" \
 "	DECLARE_VAR_REG(); \\\n" \
 "	const sz_t local_id = id % (L128S / 4 * BLK128), group_id = id / (L128S / 4 * BLK128); \\\n" \
-"	const sz_t j = id, sj = N_SZ / 4 / VSIZE + j; DECLARE_IVAR(N_SZ / 4 / VSIZE, j); \\\n" \
+"	const sz_t j = id, sj = N_SZ / 4 / VSIZE + j, sji = 2 * (N_SZ / 4 / VSIZE) - j - 1; \\\n" \
 "	\\\n" \
 "	const sz_t i128 = (local_id & ~(L128S / 4 - 1)) * 4, i32 = local_id % (L128S / 4); \\\n" \
 "	const sz_t k128 = group_id * L128S * BLK128 + i128 + i32; \\\n" \
@@ -1539,12 +1518,12 @@ static const char * const src_ocl_kernel = \
 "#if VSIZE == 1\n" \
 "	forward_4(pq, 2, Zi2, w, sj / 2);\n" \
 "	square_2x2(pq, Z4, w[sj]);\n" \
-"	backward_4(pq, 2, Zi2, wi, sji / 2);\n" \
+"	backward_4(pq, 2, Zi2, w, sji / 2);\n" \
 "#else\n" \
-"	square_8(pq, Z4, w, wi, sj, sji);\n" \
+"	square_8(pq, Z4, w, sj, sji);\n" \
 "#endif\n" \
-"	backward_4(pq, L128S / 16, Zi8, wi, sji / (L128S / 16));\n" \
-"	backward_4o(pq, L128S / 4, zk, L128S / 4, Zi32, wi, sji / (L128S / 4));\n" \
+"	backward_4(pq, L128S / 16, Zi8, w, sji / (L128S / 16));\n" \
+"	backward_4o(pq, L128S / 4, zk, L128S / 4, Zi32, w, sji / (L128S / 4));\n" \
 "}\n" \
 "\n" \
 "#define L256S	(256 / VSIZE)\n" \
@@ -1554,7 +1533,7 @@ static const char * const src_ocl_kernel = \
 "	\\\n" \
 "	DECLARE_VAR_REG(); \\\n" \
 "	const sz_t local_id = id % (L256S / 4 * BLK256), group_id = id / (L256S / 4 * BLK256); \\\n" \
-"	const sz_t j = id, sj = N_SZ / 4 / VSIZE + j; DECLARE_IVAR(N_SZ / 4 / VSIZE, j); \\\n" \
+"	const sz_t j = id, sj = N_SZ / 4 / VSIZE + j, sji = 2 * (N_SZ / 4 / VSIZE) - j - 1; \\\n" \
 "	\\\n" \
 "	const sz_t i256 = (local_id & ~(L256S / 4 - 1)) * 4, i64 = local_id % (L256S / 4); \\\n" \
 "	const sz_t k256 = group_id * L256S * BLK256 + i256 + i64; \\\n" \
@@ -1579,10 +1558,10 @@ static const char * const src_ocl_kernel = \
 "	forward_4i(pq, L256S / 4, Zi64, L256S / 4, zk, w, sj / (L256S / 4));\n" \
 "	forward_4(pq, L256S / 16, Zi16, w, sj / (L256S / 16));\n" \
 "	forward_4(pq, L256S / 64, Zi4, w, sj / (L256S / 64));\n" \
-"	square_4(pq, Z4, w, wi, sj, sji);\n" \
-"	backward_4(pq, L256S / 64, Zi4, wi, sji / (L256S / 64));\n" \
-"	backward_4(pq, L256S / 16, Zi16, wi, sji / (L256S / 16));\n" \
-"	backward_4o(pq, L256S / 4, zk, L256S / 4, Zi64, wi, sji / (L256S / 4));\n" \
+"	square_4(pq, Z4, w, sj, sji);\n" \
+"	backward_4(pq, L256S / 64, Zi4, w, sji / (L256S / 64));\n" \
+"	backward_4(pq, L256S / 16, Zi16, w, sji / (L256S / 16));\n" \
+"	backward_4o(pq, L256S / 4, zk, L256S / 4, Zi64, w, sji / (L256S / 4));\n" \
 "}\n" \
 "\n" \
 "#define L512S	(512 / VSIZE)\n" \
@@ -1592,7 +1571,7 @@ static const char * const src_ocl_kernel = \
 "	\\\n" \
 "	DECLARE_VAR_REG(); \\\n" \
 "	const sz_t local_id = id % (L512S / 4 * BLK512), group_id = id / (L512S / 4 * BLK512); \\\n" \
-"	const sz_t j = id, sj = N_SZ / 4 / VSIZE + j; DECLARE_IVAR(N_SZ / 4 / VSIZE, j); \\\n" \
+"	const sz_t j = id, sj = N_SZ / 4 / VSIZE + j, sji = 2 * (N_SZ / 4 / VSIZE) - j - 1; \\\n" \
 "	\\\n" \
 "	const sz_t i512 = (local_id & ~(L512S / 4 - 1)) * 4, i128 = local_id % (L512S / 4); \\\n" \
 "	const sz_t k512 = group_id * L512S * BLK512 + i512 + i128; \\\n" \
@@ -1622,13 +1601,13 @@ static const char * const src_ocl_kernel = \
 "#if VSIZE == 1\n" \
 "	forward_4(pq, 2, Zi2, w, sj / 2);\n" \
 "	square_2x2(pq, Z4, w[sj]);\n" \
-"	backward_4(pq, 2, Zi2, wi, sji / 2);\n" \
+"	backward_4(pq, 2, Zi2, w, sji / 2);\n" \
 "#else\n" \
-"	square_8(pq, Z4, w, wi, sj, sji);\n" \
+"	square_8(pq, Z4, w, sj, sji);\n" \
 "#endif\n" \
-"	backward_4(pq, L512S / 64, Zi8, wi, sji / (L512S / 64));\n" \
-"	backward_4(pq, L512S / 16, Zi32, wi, sji / (L512S / 16));\n" \
-"	backward_4o(pq, L512S / 4, zk, L512S / 4, Zi128, wi, sji / (L512S / 4));\n" \
+"	backward_4(pq, L512S / 64, Zi8, w, sji / (L512S / 64));\n" \
+"	backward_4(pq, L512S / 16, Zi32, w, sji / (L512S / 16));\n" \
+"	backward_4o(pq, L512S / 4, zk, L512S / 4, Zi128, w, sji / (L512S / 4));\n" \
 "}\n" \
 "\n" \
 "#define L1024S	(1024 / VSIZE)\n" \
@@ -1640,7 +1619,7 @@ static const char * const src_ocl_kernel = \
 "	\\\n" \
 "	DECLARE_VAR_REG(); \\\n" \
 "	const sz_t local_id = id % (L1024S / 4 * BLK1024), group_id = id / (L1024S / 4 * BLK1024); \\\n" \
-"	const sz_t j = id, sj = N_SZ / 4 / VSIZE + j; DECLARE_IVAR(N_SZ / 4 / VSIZE, j); \\\n" \
+"	const sz_t j = id, sj = N_SZ / 4 / VSIZE + j, sji = 2 * (N_SZ / 4 / VSIZE) - j - 1; \\\n" \
 "	\\\n" \
 "	const sz_t i1024 = 0, i256 = local_id; \\\n" \
 "	const sz_t k1024 = group_id * L1024S * BLK1024 + i1024 + i256; \\\n" \
@@ -1668,11 +1647,11 @@ static const char * const src_ocl_kernel = \
 "	forward_4(pq, L1024S / 16, Zi64, w, sj / (L1024S / 16));\n" \
 "	forward_4(pq, L1024S / 64, Zi16, w, sj / (L1024S / 64));\n" \
 "	forward_4(pq, L1024S / 256, Zi4, w, sj / (L1024S / 256));\n" \
-"	square_4(pq, Z4, w, wi, sj, sji);\n" \
-"	backward_4(pq, L1024S / 256, Zi4, wi, sji / (L1024S / 256));\n" \
-"	backward_4(pq, L1024S / 64, Zi16, wi, sji / (L1024S / 64));\n" \
-"	backward_4(pq, L1024S / 16, Zi64, wi, sji / (L1024S / 16));\n" \
-"	backward_4o(pq, L1024S / 4, zk, L1024S / 4, Zi256, wi, sji / (L1024S / 4));\n" \
+"	square_4(pq, Z4, w, sj, sji);\n" \
+"	backward_4(pq, L1024S / 256, Zi4, w, sji / (L1024S / 256));\n" \
+"	backward_4(pq, L1024S / 64, Zi16, w, sji / (L1024S / 64));\n" \
+"	backward_4(pq, L1024S / 16, Zi64, w, sji / (L1024S / 16));\n" \
+"	backward_4o(pq, L1024S / 4, zk, L1024S / 4, Zi256, w, sji / (L1024S / 4));\n" \
 "}\n" \
 "\n" \
 "#define L2048S	(2048 / VSIZE)\n" \
@@ -1682,7 +1661,7 @@ static const char * const src_ocl_kernel = \
 "	\\\n" \
 "	DECLARE_VAR_REG(); \\\n" \
 "	const sz_t local_id = id % (L2048S / 4), group_id = id / (L2048S / 4); \\\n" \
-"	const sz_t j = id, sj = N_SZ / 4 / VSIZE + j; DECLARE_IVAR(N_SZ / 4 / VSIZE, j); \\\n" \
+"	const sz_t j = id, sj = N_SZ / 4 / VSIZE + j, sji = 2 * (N_SZ / 4 / VSIZE) - j - 1; \\\n" \
 "	\\\n" \
 "	const sz_t i512 = local_id, k2048 = group_id * L2048S + i512; \\\n" \
 "	\\\n" \
@@ -1713,14 +1692,14 @@ static const char * const src_ocl_kernel = \
 "#if VSIZE == 1\n" \
 "	forward_4(pq, 2, Zi2, w, sj / 2);\n" \
 "	square_2x2(pq, Z4, w[sj]);\n" \
-"	backward_4(pq, 2, Zi2, wi, sji / 2);\n" \
+"	backward_4(pq, 2, Zi2, w, sji / 2);\n" \
 "#else\n" \
-"	square_8(pq, Z4, w, wi, sj, sji);\n" \
+"	square_8(pq, Z4, w, sj, sji);\n" \
 "#endif\n" \
-"	backward_4(pq, L2048S / 256, Zi8, wi, sji / (L2048S / 256));\n" \
-"	backward_4(pq, L2048S / 64, Zi32, wi, sji / (L2048S / 64));\n" \
-"	backward_4(pq, L2048S / 16, Zi128, wi, sji / (L2048S / 16));\n" \
-"	backward_4o(pq, L2048S / 4, zk, L2048S / 4, Zi512, wi, sji / (L2048S / 4));\n" \
+"	backward_4(pq, L2048S / 256, Zi8, w, sji / (L2048S / 256));\n" \
+"	backward_4(pq, L2048S / 64, Zi32, w, sji / (L2048S / 64));\n" \
+"	backward_4(pq, L2048S / 16, Zi128, w, sji / (L2048S / 16));\n" \
+"	backward_4o(pq, L2048S / 4, zk, L2048S / 4, Zi512, w, sji / (L2048S / 4));\n" \
 "}\n" \
 "\n" \
 "#define L4096S	(4096 / VSIZE)\n" \
@@ -1730,7 +1709,7 @@ static const char * const src_ocl_kernel = \
 "	\\\n" \
 "	DECLARE_VAR_REG(); \\\n" \
 "	const sz_t local_id = id % (L4096S / 4), group_id = id / (L4096S / 4); \\\n" \
-"	const sz_t j = id, sj = N_SZ / 4 / VSIZE + j; DECLARE_IVAR(N_SZ / 4 / VSIZE, j); \\\n" \
+"	const sz_t j = id, sj = N_SZ / 4 / VSIZE + j, sji = 2 * (N_SZ / 4 / VSIZE) - j - 1; \\\n" \
 "	\\\n" \
 "	const sz_t i1024 = local_id, k4096 = group_id * L4096S + i1024; \\\n" \
 "	\\\n" \
@@ -1759,12 +1738,12 @@ static const char * const src_ocl_kernel = \
 "	forward_4(pq, L4096S / 64, Zi64, w, sj / (L4096S / 64));\n" \
 "	forward_4(pq, L4096S / 256, Zi16, w, sj / (L4096S / 256));\n" \
 "	forward_4(pq, L4096S / 1024, Zi4, w, sj / (L4096S / 1024));\n" \
-"	square_4(pq, Z4, w, wi, sj, sji);\n" \
-"	backward_4(pq, L4096S / 1024, Zi4, wi, sji / (L4096S / 1024));\n" \
-"	backward_4(pq, L4096S / 256, Zi16, wi, sji / (L4096S / 256));\n" \
-"	backward_4(pq, L4096S / 64, Zi64, wi, sji / (L4096S / 64));\n" \
-"	backward_4(pq, L4096S / 16, Zi256, wi, sji / (L4096S / 16));\n" \
-"	backward_4o(pq, L4096S / 4, zk, L4096S / 4, Zi1024, wi, sji / (L4096S / 4));\n" \
+"	square_4(pq, Z4, w, sj, sji);\n" \
+"	backward_4(pq, L4096S / 1024, Zi4, w, sji / (L4096S / 1024));\n" \
+"	backward_4(pq, L4096S / 256, Zi16, w, sji / (L4096S / 256));\n" \
+"	backward_4(pq, L4096S / 64, Zi64, w, sji / (L4096S / 64));\n" \
+"	backward_4(pq, L4096S / 16, Zi256, w, sji / (L4096S / 16));\n" \
+"	backward_4o(pq, L4096S / 4, zk, L4096S / 4, Zi1024, w, sji / (L4096S / 4));\n" \
 "}\n" \
 "\n" \
 "// -----------------\n" \
@@ -1917,11 +1896,11 @@ static const char * const src_ocl_kernel = \
 "#if VSIZE == 1\n" \
 "	forward_4(pq, 2, Zi2, w, sj / 2);\n" \
 "	mul_2x2(pq, Z4, 8, zpk, w[sj]);\n" \
-"	backward_4(pq, 2, Zi2, wi, sji / 2);\n" \
+"	backward_4(pq, 2, Zi2, w, sji / 2);\n" \
 "#else\n" \
-"	mul_8(pq, Z4, L32S / 4, zpk, w, wi, sj, sji);\n" \
+"	mul_8(pq, Z4, L32S / 4, zpk, w, sj, sji);\n" \
 "#endif\n" \
-"	backward_4o(pq, L32S / 4, zk, L32S / 4, Zi8, wi, sji / (L32S / 4));\n" \
+"	backward_4o(pq, L32S / 4, zk, L32S / 4, Zi8, w, sji / (L32S / 4));\n" \
 "}\n" \
 "\n" \
 "__kernel\n" \
@@ -1936,9 +1915,9 @@ static const char * const src_ocl_kernel = \
 "\n" \
 "	forward_4i(pq, L64S / 4, Zi16, L64S / 4, zk, w, sj / (L64S / 4));\n" \
 "	forward_4(pq, L64S / 16, Zi4, w, sj / (L64S / 16));\n" \
-"	mul_4(pq, Z4, L64S / 4, zpk, w, wi, sj, sji);\n" \
-"	backward_4(pq, L64S / 16, Zi4, wi, sji / (L64S / 16));\n" \
-"	backward_4o(pq, L64S / 4, zk, L64S / 4, Zi16, wi, sji / (L64S / 4));\n" \
+"	mul_4(pq, Z4, L64S / 4, zpk, w, sj, sji);\n" \
+"	backward_4(pq, L64S / 16, Zi4, w, sji / (L64S / 16));\n" \
+"	backward_4o(pq, L64S / 4, zk, L64S / 4, Zi16, w, sji / (L64S / 4));\n" \
 "}\n" \
 "\n" \
 "__kernel\n" \
@@ -1956,12 +1935,12 @@ static const char * const src_ocl_kernel = \
 "#if VSIZE == 1\n" \
 "	forward_4(pq, 2, Zi2, w, sj / 2);\n" \
 "	mul_2x2(pq, Z4, 32, zpk, w[sj]);\n" \
-"	backward_4(pq, 2, Zi2, wi, sji / 2);\n" \
+"	backward_4(pq, 2, Zi2, w, sji / 2);\n" \
 "#else\n" \
-"	mul_8(pq, Z4, L128S / 4, zpk, w, wi, sj, sji);\n" \
+"	mul_8(pq, Z4, L128S / 4, zpk, w, sj, sji);\n" \
 "#endif\n" \
-"	backward_4(pq, L128S / 16, Zi8, wi, sji / (L128S / 16));\n" \
-"	backward_4o(pq, L128S / 4, zk, L128S / 4, Zi32, wi, sji / (L128S / 4));\n" \
+"	backward_4(pq, L128S / 16, Zi8, w, sji / (L128S / 16));\n" \
+"	backward_4o(pq, L128S / 4, zk, L128S / 4, Zi32, w, sji / (L128S / 4));\n" \
 "}\n" \
 "\n" \
 "__kernel\n" \
@@ -1977,10 +1956,10 @@ static const char * const src_ocl_kernel = \
 "	forward_4i(pq, L256S / 4, Zi64, L256S / 4, zk, w, sj / (L256S / 4));\n" \
 "	forward_4(pq, L256S / 16, Zi16, w, sj / (L256S / 16));\n" \
 "	forward_4(pq, L256S / 64, Zi4, w, sj / (L256S / 64));\n" \
-"	mul_4(pq, Z4, L256S / 4, zpk, w, wi, sj, sji);\n" \
-"	backward_4(pq, L256S / 64, Zi4, wi, sji / (L256S / 64));\n" \
-"	backward_4(pq, L256S / 16, Zi16, wi, sji / (L256S / 16));\n" \
-"	backward_4o(pq, L256S / 4, zk, L256S / 4, Zi64, wi, sji / (L256S / 4));\n" \
+"	mul_4(pq, Z4, L256S / 4, zpk, w, sj, sji);\n" \
+"	backward_4(pq, L256S / 64, Zi4, w, sji / (L256S / 64));\n" \
+"	backward_4(pq, L256S / 16, Zi16, w, sji / (L256S / 16));\n" \
+"	backward_4o(pq, L256S / 4, zk, L256S / 4, Zi64, w, sji / (L256S / 4));\n" \
 "}\n" \
 "\n" \
 "__kernel\n" \
@@ -1999,13 +1978,13 @@ static const char * const src_ocl_kernel = \
 "#if VSIZE == 1\n" \
 "	forward_4(pq, 2, Zi2, w, sj / 2);\n" \
 "	mul_2x2(pq, Z4, 128, zpk, w[sj]);\n" \
-"	backward_4(pq, 2, Zi2, wi, sji / 2);\n" \
+"	backward_4(pq, 2, Zi2, w, sji / 2);\n" \
 "#else\n" \
-"	mul_8(pq, Z4, L512S / 4, zpk, w, wi, sj, sji);\n" \
+"	mul_8(pq, Z4, L512S / 4, zpk, w, sj, sji);\n" \
 "#endif\n" \
-"	backward_4(pq, L512S / 64, Zi8, wi, sji / (L512S / 64));\n" \
-"	backward_4(pq, L512S / 16, Zi32, wi, sji / (L512S / 16));\n" \
-"	backward_4o(pq, L512S / 4, zk, L512S / 4, Zi128, wi, sji / (L512S / 4));\n" \
+"	backward_4(pq, L512S / 64, Zi8, w, sji / (L512S / 64));\n" \
+"	backward_4(pq, L512S / 16, Zi32, w, sji / (L512S / 16));\n" \
+"	backward_4o(pq, L512S / 4, zk, L512S / 4, Zi128, w, sji / (L512S / 4));\n" \
 "}\n" \
 "\n" \
 "__kernel\n" \
@@ -2022,11 +2001,11 @@ static const char * const src_ocl_kernel = \
 "	forward_4(pq, L1024S / 16, Zi64, w, sj / (L1024S / 16));\n" \
 "	forward_4(pq, L1024S / 64, Zi16, w, sj / (L1024S / 64));\n" \
 "	forward_4(pq, L1024S / 256, Zi4, w, sj / (L1024S / 256));\n" \
-"	mul_4(pq, Z4, L1024S / 4, zpk, w, wi, sj, sji);\n" \
-"	backward_4(pq, L1024S / 256, Zi4, wi, sji / (L1024S / 256));\n" \
-"	backward_4(pq, L1024S / 64, Zi16, wi, sji / (L1024S / 64));\n" \
-"	backward_4(pq, L1024S / 16, Zi64, wi, sji / (L1024S / 16));\n" \
-"	backward_4o(pq, L1024S / 4, zk, L1024S / 4, Zi256, wi, sji / (L1024S / 4));\n" \
+"	mul_4(pq, Z4, L1024S / 4, zpk, w, sj, sji);\n" \
+"	backward_4(pq, L1024S / 256, Zi4, w, sji / (L1024S / 256));\n" \
+"	backward_4(pq, L1024S / 64, Zi16, w, sji / (L1024S / 64));\n" \
+"	backward_4(pq, L1024S / 16, Zi64, w, sji / (L1024S / 16));\n" \
+"	backward_4o(pq, L1024S / 4, zk, L1024S / 4, Zi256, w, sji / (L1024S / 4));\n" \
 "}\n" \
 "\n" \
 "__kernel\n" \
@@ -2046,14 +2025,14 @@ static const char * const src_ocl_kernel = \
 "#if VSIZE == 1\n" \
 "	forward_4(pq, 2, Zi2, w, sj / 2);\n" \
 "	mul_2x2(pq, Z4, 512, zpk, w[sj]);\n" \
-"	backward_4(pq, 2, Zi2, wi, sji / 2);\n" \
+"	backward_4(pq, 2, Zi2, w, sji / 2);\n" \
 "#else\n" \
-"	mul_8(pq, Z4, L2048S / 4, zpk, w, wi, sj, sji);\n" \
+"	mul_8(pq, Z4, L2048S / 4, zpk, w, sj, sji);\n" \
 "#endif\n" \
-"	backward_4(pq, L2048S / 256, Zi8, wi, sji / (L2048S / 256));\n" \
-"	backward_4(pq, L2048S / 64, Zi32, wi, sji / (L2048S / 64));\n" \
-"	backward_4(pq, L2048S / 16, Zi128, wi, sji / (L2048S / 16));\n" \
-"	backward_4o(pq, L2048S / 4, zk, L2048S / 4, Zi512, wi, sji / (L2048S / 4));\n" \
+"	backward_4(pq, L2048S / 256, Zi8, w, sji / (L2048S / 256));\n" \
+"	backward_4(pq, L2048S / 64, Zi32, w, sji / (L2048S / 64));\n" \
+"	backward_4(pq, L2048S / 16, Zi128, w, sji / (L2048S / 16));\n" \
+"	backward_4o(pq, L2048S / 4, zk, L2048S / 4, Zi512, w, sji / (L2048S / 4));\n" \
 "}\n" \
 "\n" \
 "__kernel\n" \
@@ -2071,12 +2050,12 @@ static const char * const src_ocl_kernel = \
 "	forward_4(pq, L4096S / 64, Zi64, w, sj / (L4096S / 64));\n" \
 "	forward_4(pq, L4096S / 256, Zi16, w, sj / (L4096S / 256));\n" \
 "	forward_4(pq, L4096S / 1024, Zi4, w, sj / (L4096S / 1024));\n" \
-"	mul_4(pq, Z4, L4096S / 4, zpk, w, wi, sj, sji);\n" \
-"	backward_4(pq, L4096S / 1024, Zi4, wi, sji / (L4096S / 1024));\n" \
-"	backward_4(pq, L4096S / 256, Zi16, wi, sji / (L4096S / 256));\n" \
-"	backward_4(pq, L4096S / 64, Zi64, wi, sji / (L4096S / 64));\n" \
-"	backward_4(pq, L4096S / 16, Zi256, wi, sji / (L4096S / 16));\n" \
-"	backward_4o(pq, L4096S / 4, zk, L4096S / 4, Zi1024, wi, sji / (L4096S / 4));\n" \
+"	mul_4(pq, Z4, L4096S / 4, zpk, w, sj, sji);\n" \
+"	backward_4(pq, L4096S / 1024, Zi4, w, sji / (L4096S / 1024));\n" \
+"	backward_4(pq, L4096S / 256, Zi16, w, sji / (L4096S / 256));\n" \
+"	backward_4(pq, L4096S / 64, Zi64, w, sji / (L4096S / 64));\n" \
+"	backward_4(pq, L4096S / 16, Zi256, w, sji / (L4096S / 16));\n" \
+"	backward_4o(pq, L4096S / 4, zk, L4096S / 4, Zi1024, w, sji / (L4096S / 4));\n" \
 "}\n" \
 "\n" \
 "#endif	// SHORT_FUNC\n" \

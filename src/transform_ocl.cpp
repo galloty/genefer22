@@ -57,7 +57,7 @@ inline void get_best_param_set(const uint32_t b, const uint32_t m, size_t & prm_
 		for (int ls = 0; ls <= get_ls_max(K); ++ls)
 		{
 			const int ln = int(m) - ls;
-#if defined(VALID)
+#if defined(SHORT_FUNC)
 			if ((ln < 4) || (ln > 23)) continue;
 #else
 			if ((ln < 11) || (ln > 23)) continue;
@@ -119,7 +119,7 @@ transform * transform::create_ocl(const uint32_t b, const uint32_t m, const bool
 	const int ln = int(m) - lpck_factor;
 
 	transform * p_transform = nullptr;
-#if defined(VALID)
+#if defined(SHORT_FUNC)
 	if      (ln ==  4) p_transform = new transformGPU<4>(b, m, prm_count, pck_factor, isBoinc, device, num_regs, boinc_platform_id, boinc_device_id, verbose);
 	else if (ln ==  5) p_transform = new transformGPU<5>(b, m, prm_count, pck_factor, isBoinc, device, num_regs, boinc_platform_id, boinc_device_id, verbose);
 	else if (ln ==  6) p_transform = new transformGPU<6>(b, m, prm_count, pck_factor, isBoinc, device, num_regs, boinc_platform_id, boinc_device_id, verbose);

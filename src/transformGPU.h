@@ -115,6 +115,7 @@ public:
 		const size_t n = size_t(1) << ln;
 
 		ZP sr_2s = _primroot_n(uint32_t(n), k);
+		// w[n / 2] - w[n - 1] is free
 		for (size_t s = n / 4; s >= 1; s /= 2)
 		{
 			ZP sr_s = mul(sr_2s, sr_2s, k);
@@ -122,9 +123,7 @@ public:
 			ZP t_j = sr_2s;
 			for (size_t j = 0; j < s; ++j)
 			{
-				const size_t jr = _bitrev(j, s);
-				const size_t sj = s + jr, sji = s + (s - jr - 1);
-				w[n / 2 + sji] = w[sj] = t_j;
+				w[s + _bitrev(j, s)] = t_j;
 				t_j = mul(t_j, sr_s, k);
 			}
 
@@ -448,11 +447,8 @@ public:
 			if ((base4_h > 0) && (base4_h < (1u << 31))) { src << "#define DIVREM96\t1" << std::endl; }
 		}
 
-#if defined(CHECK_RADIX4_FUNCTIONS)
+#if defined(SHORT_FUNC)
 		src << "#define SHORT_FUNC\t" << 1 << std::endl;
-#endif
-#if defined(VALID)
-		src << "#define ALL_FUNC\t" << 1 << std::endl;
 #endif
 
 		if (!_p_engine->readOpenCL("ocl/kernel.cl", "src/ocl/kernel.h", "src_ocl_kernel", src)) src << src_ocl_kernel;

@@ -463,6 +463,10 @@ public:
 			Mod::set_roots(buf, LN, k);
 			_p_engine->write_memory_w(buf, k);
 		}
+
+		// pio::display("\nmad ");
+		// _p_engine->check_latency();
+		// exit(0);
 	}
 
 	virtual ~transformGPU()

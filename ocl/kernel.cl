@@ -199,10 +199,22 @@ INLINE void storeRNS_K(__global ZP * restrict const x, const RNS_K r) { for (sz_
 	z1 = submod(z0, t, pq.s0); z0 = addmod(z0, t, pq.s0); \
 }
 
+#define FWD2C(z0, z1, w) \
+{ \
+	const ZP t = mulmod_const(z1, w[0], w[1], pq.s0); \
+	z1 = submod(z0, t, pq.s0); z0 = addmod(z0, t, pq.s0); \
+}
+
 #define BCK2(z0, z1, win) \
 { \
 	const ZP t = submod(z1, z0, pq.s0); z0 = addmod(z0, z1, pq.s0); \
 	z1 = mulmod(t, win, pq); \
+}
+
+#define BCK2C(z0, z1, win) \
+{ \
+	const ZP t = submod(z1, z0, pq.s0); z0 = addmod(z0, z1, pq.s0); \
+	z1 = mulmod_const(t, win[0], win[1], pq.s0); \
 }
 
 #define SQR2(z0, z1, w) \
@@ -313,15 +325,33 @@ INLINE void storeRNS_K(__global ZP * restrict const x, const RNS_K r) { for (sz_
 	z1 = submod2(z0, t, pq.s0); z0 = addmod2(z0, t, pq.s0); \
 }
 
+#define FWD2Cv2(z0, z1, w) \
+{ \
+	const ZP2 t = mulmod_const2(z1, w[0], w[1], pq.s0); \
+	z1 = submod2(z0, t, pq.s0); z0 = addmod2(z0, t, pq.s0); \
+}
+
 #define BCK2v2(z0, z1, win) \
 { \
 	const ZP2 t = submod2(z1, z0, pq.s0); z0 = addmod2(z0, z1, pq.s0); \
 	z1 = mulmod2(t, win, pq); \
 }
 
+#define BCK2Cv2(z0, z1, win) \
+{ \
+	const ZP2 t = submod2(z1, z0, pq.s0); z0 = addmod2(z0, z1, pq.s0); \
+	z1 = mulmod_const2(t, win[0], win[1], pq.s0); \
+}
+
 #define FWD2v4(z0, z1, w) \
 { \
 	const ZP4 t = mulmod4(z1, w, pq); \
+	z1 = submod4(z0, t, pq.s0); z0 = addmod4(z0, t, pq.s0); \
+}
+
+#define FWD2Cv4(z0, z1, w) \
+{ \
+	const ZP4 t = mulmod_const4(z1, w[0], w[1], pq.s0); \
 	z1 = submod4(z0, t, pq.s0); z0 = addmod4(z0, t, pq.s0); \
 }
 
@@ -331,18 +361,26 @@ INLINE void storeRNS_K(__global ZP * restrict const x, const RNS_K r) { for (sz_
 	z1 = mulmod4(t, win, pq); \
 }
 
+#define BCK2Cv4(z0, z1, win) \
+{ \
+	const ZP4 t = submod4(z1, z0, pq.s0); z0 = addmod4(z0, z1, pq.s0); \
+	z1 = mulmod_const4(t, win[0], win[1], pq.s0); \
+}
+
 // --- transform/inline ---
 
-INLINE void _forward4x1(const uint2_32 pq, ZP z[4], const ZP w1, const ZP w2[2])
+INLINE void _forward4x1(const uint2_32 pq, ZP z[4], const ZP w1[2], const ZP w2[2])
 {
-	FWD2(z[0], z[2], w1); FWD2(z[1], z[3], w1);
+	FWD2C(z[0], z[2], w1); FWD2C(z[1], z[3], w1);
+	// FWD2(z[0], z[2], w1[0]); FWD2(z[1], z[3], w1[0]);
 	FWD2(z[0], z[1], w2[0]); FWD2(z[2], z[3], w2[1]);
 }
 
-INLINE void _backward4x1(const uint2_32 pq, ZP z[4], const ZP win1, const ZP win2[2])
+INLINE void _backward4x1(const uint2_32 pq, ZP z[4], const ZP win1[2], const ZP win2[2])
 {
 	BCK2(z[0], z[1], win2[0]); BCK2(z[2], z[3], win2[1]);
-	BCK2(z[0], z[2], win1); BCK2(z[1], z[3], win1);
+	BCK2C(z[0], z[2], win1); BCK2C(z[1], z[3], win1);
+	// BCK2(z[0], z[2], win1); BCK2(z[1], z[3], win1);
 }
 
 INLINE void _forward4x1_0(const uint2_32 pq, const sz_t lid, ZP z[4])
@@ -386,16 +424,18 @@ INLINE void _mul4(const uint2_32 pq, ZP z[4], const ZP zp[4], const ZP w)
 
 // --- v2
 
-INLINE void _forward4x2(const uint2_32 pq, ZP2 z[4], const ZP w1, const ZP w2[2])
+INLINE void _forward4x2(const uint2_32 pq, ZP2 z[4], const ZP w1[2], const ZP w2[2])
 {
-	FWD2v2(z[0], z[2], w1); FWD2v2(z[1], z[3], w1);
+	FWD2Cv2(z[0], z[2], w1); FWD2Cv2(z[1], z[3], w1);
+	// FWD2v2(z[0], z[2], w1); FWD2v2(z[1], z[3], w1);
 	FWD2v2(z[0], z[1], w2[0]); FWD2v2(z[2], z[3], w2[1]);
 }
 
-INLINE void _backward4x2(const uint2_32 pq, ZP2 z[4], const ZP win1, const ZP win2[2])
+INLINE void _backward4x2(const uint2_32 pq, ZP2 z[4], const ZP win1[2], const ZP win2[2])
 {
 	BCK2v2(z[0], z[1], win2[0]); BCK2v2(z[2], z[3], win2[1]);
-	BCK2v2(z[0], z[2], win1); BCK2v2(z[1], z[3], win1);
+	BCK2Cv2(z[0], z[2], win1); BCK2Cv2(z[1], z[3], win1);
+	// BCK2v2(z[0], z[2], win1); BCK2v2(z[1], z[3], win1);
 }
 
 INLINE void _forward4x2_0(const uint2_32 pq, const sz_t lid, ZP2 z[4])
@@ -450,16 +490,18 @@ INLINE void _mul8(const uint2_32 pq, ZP2 z[4], const ZP2 zp[4], const ZP w, cons
 
 // --- v4
 
-INLINE void _forward4x4(const uint2_32 pq, ZP4 z[4], const ZP w1, const ZP w2[2])
+INLINE void _forward4x4(const uint2_32 pq, ZP4 z[4], const ZP w1[2], const ZP w2[2])
 {
-	FWD2v4(z[0], z[2], w1); FWD2v4(z[1], z[3], w1);
+	FWD2Cv4(z[0], z[2], w1); FWD2Cv4(z[1], z[3], w1);
+	// FWD2v4(z[0], z[2], w1); FWD2v4(z[1], z[3], w1);
 	FWD2v4(z[0], z[1], w2[0]); FWD2v4(z[2], z[3], w2[1]);
 }
 
-INLINE void _backward4x4(const uint2_32 pq, ZP4 z[4], const ZP win1, const ZP win2[2])
+INLINE void _backward4x4(const uint2_32 pq, ZP4 z[4], const ZP win1[2], const ZP win2[2])
 {
 	BCK2v4(z[0], z[1], win2[0]); BCK2v4(z[2], z[3], win2[1]);
-	BCK2v4(z[0], z[2], win1); BCK2v4(z[1], z[3], win1);
+	BCK2Cv4(z[0], z[2], win1); BCK2Cv4(z[1], z[3], win1);
+	// BCK2v4(z[0], z[2], win1); BCK2v4(z[1], z[3], win1);
 }
 
 INLINE void _forward4x4_0(const uint2_32 pq, const sz_t lid, ZP4 z[4])
@@ -512,17 +554,21 @@ INLINE void _mul8v4(const uint2_32 pq, ZP4 z[2], const ZP4 zp[2], const ZP w, co
 	BCK2v4(z[0], z[1], win);
 }
 
-#define DECLARE_W1(sj)			const ZP w1 = w[sj];
-#define DECLARE_W2(sj)			ZP w2[2]; { const ZP2 t = ((__global const ZP2 *)w)[sj]; w2[0] = t.s0; w2[1] = t.s1; }
-#define DECLARE_W12(sj)			DECLARE_W1(sj); DECLARE_W2(sj);
+// #define DECLARE_W12(sj)			const ZP w1 = w[sj]; ZP w2[2]; { const ZP2 t = ((__global const ZP2 *)w)[sj]; w2[0] = t.s0; w2[1] = t.s1; }
+#define DECLARE_W12(sj) \
+	ZP w1[2]; w1[0] = w[sj]; w1[1] = w1[0] * pq.s1; \
+	ZP w2[2]; { const ZP2 t = ((__global const ZP2 *)w)[sj]; w2[0] = t.s0; w2[1] = t.s1; }
+
 #define DECLARE_W1_2(sj)		ZP w1[2]; { const ZP2 t = ((__global const ZP2 *)w)[sj]; w1[0] = t.s0; w1[1] = t.s1; }
 
 // --- inverse of roots is w[2 * s - j - 1] ---
-#define DECLARE_WIN1(sji)		const ZP win1 = w[sji];
-#define DECLARE_WIN2(sji)		ZP win2[2]; { const ZP2 t = ((__global const ZP2 *)w)[sji]; win2[0] = t.s1; win2[1] = t.s0; }
-#define DECLARE_WIN1_2(sji)		ZP win1[2]; { const ZP2 t = ((__global const ZP2 *)w)[sji]; win1[0] = t.s1; win1[1] = t.s0; }
+// #define DECLARE_WIN12(sj)		const ZP win1 = w[sji]; ZP win2[2]; { const ZP2 t = ((__global const ZP2 *)w)[sji]; win2[0] = t.s1; win2[1] = t.s0; }
 
-#define DECLARE_WIN12(sj)		DECLARE_WIN1(sj); DECLARE_WIN2(sj);
+#define DECLARE_WIN12(sj) \
+	ZP win1[2]; win1[0] = w[sji]; win1[1] = win1[0] * pq.s1; \
+	ZP win2[2]; { const ZP2 t = ((__global const ZP2 *)w)[sji]; win2[0] = t.s1; win2[1] = t.s0; }
+
+#define DECLARE_WIN1_2(sji)		ZP win1[2]; { const ZP2 t = ((__global const ZP2 *)w)[sji]; win1[0] = t.s1; win1[1] = t.s0; }
 
 // --- vector size (1, 2 or 4) ---
 
@@ -3270,4 +3316,19 @@ void copyp(__global const ZP4 * restrict const z, __global ZP4 * restrict const 
 	__global const ZP4 * restrict const x = &z[reg_x * PRM_COUNT * N_SZ / 4];
 
 	y[id] = x[id];
+}
+
+__kernel
+void latency(__global ZP * restrict const z)
+{
+	const sz_t id = (sz_t)get_global_id(0);
+
+	const sz_t size = 128;
+	ZP t[8]; for (sz_t j = 0; j < size; ++j) t[j] = z[id + j];
+	const ZP c = z[id + size + 1];
+	for (ulong i = 0; i < (1ul << 31) / size; ++i)
+	{
+		for (sz_t j = 0; j < size; ++j) t[j] = t[j] * t[j] + c;
+	}
+	for (sz_t j = 0; j < size; ++j) z[id + j] = t[j];
 }

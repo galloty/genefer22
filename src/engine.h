@@ -17,8 +17,8 @@ Please give feedback to the authors if improvement is realized. It is distribute
 
 typedef uint_32		ZP;
 
-#define	CARRY_LENGTH	4u
 #define VSIZE	4
+#define	CARRY_LENGTH	4u
 
 // #define SHORT_FUNC	1
 
@@ -559,5 +559,16 @@ public:
 		_setKernelArg(_copy, 1, sizeof(uint_32), &ry);
 		_setKernelArg(_copy, 2, sizeof(uint_32), &rx);
 		_executeKernel(_copy, _prm_count << (LN - 2));
+	}
+
+	void check_latency()
+	{
+		setProfiling(true);
+		cl_kernel latency = _createKernel("latency");
+		_setKernelArg(latency, 0, sizeof(cl_mem), &_z);
+		_executeKernel(latency, 1);
+		_releaseKernel(latency);
+		displayProfiles(1);
+		setProfiling(false);
 	}
 };

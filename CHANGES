@@ -1,3 +1,11 @@
+genefer 26.04.0 => genefer 26.12.0
+
+Improvements
+ - new GPU transform that implements packed digits
+ - GFN-24 and 100M-digit numbers
+
+------------------------------------
+
 genefer 25.05.0 => genefer 26.04.0
 
 New Features

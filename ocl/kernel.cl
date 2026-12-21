@@ -3318,17 +3318,17 @@ void copyp(__global const ZP4 * restrict const z, __global ZP4 * restrict const 
 	y[id] = x[id];
 }
 
-__kernel
-void latency(__global ZP * restrict const z)
-{
-	const sz_t id = (sz_t)get_global_id(0);
+// __kernel
+// void latency(__global ZP * restrict const z)
+// {
+// 	const sz_t id = (sz_t)get_global_id(0);
 
-	const sz_t size = 128;
-	ZP t[8]; for (sz_t j = 0; j < size; ++j) t[j] = z[id + j];
-	const ZP c = z[id + size + 1];
-	for (ulong i = 0; i < (1ul << 31) / size; ++i)
-	{
-		for (sz_t j = 0; j < size; ++j) t[j] = t[j] * t[j] + c;
-	}
-	for (sz_t j = 0; j < size; ++j) z[id + j] = t[j];
-}
+// 	uint t[4]; const sz_t size = 4;
+// 	for (sz_t j = 0; j < size; ++j) t[j] = z[id + j];
+// 	const ZP c = z[id + size + 1];
+// 	for (uint i = 0; i < (1u << 28) / size; ++i)
+// 	{
+// 		for (sz_t j = 0; j < size; ++j) t[j] = t[j] * t[j] + c;
+// 	}
+// 	for (sz_t j = 0; j < size; ++j) z[id + j] = t[j];
+// }

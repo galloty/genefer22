@@ -561,14 +561,15 @@ public:
 		_executeKernel(_copy, _prm_count << (LN - 2));
 	}
 
-	void check_latency()
-	{
-		setProfiling(true);
-		cl_kernel latency = _createKernel("latency");
-		_setKernelArg(latency, 0, sizeof(cl_mem), &_z);
-		_executeKernel(latency, 1);
-		_releaseKernel(latency);
-		displayProfiles(1);
-		setProfiling(false);
-	}
+	// void check_latency()
+	// {
+	// 	cl_kernel latency = _createKernel("latency");
+	// 	_setKernelArg(latency, 0, sizeof(cl_mem), &_z);
+	// 	for (size_t i = 0; i < 50; ++i) _executeKernel(latency, 1);
+	// 	setProfiling(true);
+	// 	for (size_t i = 0; i < 8; ++i) _executeKernel(latency, 1);
+	// 	displayProfiles(8);
+	// 	setProfiling(false);
+	// 	_releaseKernel(latency);
+	// }
 };

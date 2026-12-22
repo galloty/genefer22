@@ -342,6 +342,52 @@ private:
 	ZP * const _buf = nullptr;
 	engine<LN> * _p_engine = nullptr;
 
+private:
+	// Niels Moller and Torbjorn Granlund, Improved division by invariant integers, Algorithm 4
+	static void set_base_divisors(uint_32 * const bdiv, const uint32_t base, const bool divrem96)
+	{
+		const int base_shl_32 = __builtin_clz(base);
+		const uint32_t base_32 = base << base_shl_32;	// 2^32/2 <= base_32 < 2^32
+		// base_inv_32 = ((2^32)^2 - 1) / base_32 − (2^32)
+		const uint32_t base_inv_32 = uint32_t((uint32_t(-1) | (uint64_t(~base_32) << 32)) / base_32);
+
+		bdiv[0] = uint_32(base_shl_32); bdiv[1] = uint_32(base_32); bdiv[2] = uint_32(base_inv_32);
+
+		const uint64_t base2 = base * uint64_t(base);
+		const int base2_shl_64 = __builtin_clzll(base2);
+		const uint64_t base2_64 = base2 << base2_shl_64;	// 2^64/2 <= base2_64 < 2^64
+		// base2_inv_64 = ((2^64)^2 - 1) / base2_64 − (2^64)
+		const uint64_t base2_inv_64 = uint64_t((uint64_t(-1) | (__uint128_t(~base2_64) << 64)) / base2_64);
+
+		bdiv[3] = uint_32(base2_shl_64);
+		bdiv[4] = uint_32(base2_64); bdiv[5] = uint_32(base2_64 >> 32);
+		bdiv[6] = uint_32(base2_inv_64); bdiv[7] = uint_32(base2_inv_64 >> 32);
+
+		if (divrem96)
+		{
+			const __uint128_t base4 = base2 * __uint128_t(base2);	// 95-bit
+			const uint64_t base4_h = uint64_t(base4 >> 64);
+			const int base4_shl_96 = __builtin_clz(uint32_t(base4_h));
+			const __uint128_t base4_96 = base4 << base4_shl_96;	// 2^96/2 <= base4_96 < 2^96
+
+			// base4_inv_96 = ((2^96)^2 - 1) / base4_96 − (2^96)
+			mpz_t beta, ds, v; mpz_inits(beta, ds, v, nullptr);
+			mpz_set_ui(beta, 1); mpz_mul_2exp(beta, beta, 96);
+			mpz_set_ui(ds, uint_32(base4_96 >> 64));
+			mpz_mul_2exp(ds, ds, 32); mpz_add_ui(ds, ds, uint_32(base4_96 >> 32));
+			mpz_mul_2exp(ds, ds, 32); mpz_add_ui(ds, ds, uint_32(base4_96));
+			mpz_set(v, beta); mpz_mul(v, v, v); mpz_sub_ui(v, v, 1); mpz_fdiv_q(v, v, ds); mpz_sub(v, v, beta);
+
+			bdiv[8] = uint_32(base4_shl_96);
+			bdiv[9] = uint_32(base4_96); bdiv[10] = uint_32(base4_96 >> 32); bdiv[11] = uint_32(base4_96 >> 64);
+			bdiv[12] = uint_32(mpz_get_ui(v));
+			mpz_div_2exp(v, v, 32); bdiv[13] = uint_32(mpz_get_ui(v));
+			mpz_div_2exp(v, v, 32); bdiv[14] = uint_32(mpz_get_ui(v));
+
+			mpz_clears(beta, ds, v, nullptr);
+		}
+	}
+
 public:
 	transformGPU(const uint32_t b, const uint32_t ln, const size_t prm_count, const size_t pck_factor,
 				 const bool isBoinc, const size_t device, const size_t num_regs,
@@ -439,13 +485,8 @@ public:
 		src << "#define CHUNK256\t" << _p_engine->get_chunk256() << std::endl;
 		src << "#define CHUNK1024\t" << _p_engine->get_chunk1024() << std::endl;
 
-		if ((prm_count == 6) && (pck_factor == 4))
-		{
-			const uint64_t base2 = b * uint64_t(b);
-			const __uint128_t base4 = base2 * __uint128_t(base2);	// must be in 64/95-bit
-			const uint64_t base4_h = uint64_t(base4 >> 64);
-			if ((base4_h > 0) && (base4_h < (1u << 31))) { src << "#define DIVREM96\t1" << std::endl; }
-		}
+		const bool divrem96 = (prm_count == 6) && (pck_factor == 4) && (b >= 65536) && (b <= 14107900); // b^4 must be a 64-95-bit integer
+		if (divrem96) src << "#define DIVREM96\t1" << std::endl;
 
 #if defined(SHORT_FUNC)
 		src << "#define SHORT_FUNC\t" << 1 << std::endl;
@@ -464,9 +505,12 @@ public:
 			_p_engine->write_memory_w(buf, k);
 		}
 
+		uint_32 bdiv[15];
+		set_base_divisors(bdiv, b, divrem96);
+		_p_engine->write_memory_bdiv(bdiv);
+
 		// pio::display("\nmad ");
-		// _p_engine->check_latency();
-		// exit(0);
+		// _p_engine->check_latency(); exit(0);
 	}
 
 	virtual ~transformGPU()

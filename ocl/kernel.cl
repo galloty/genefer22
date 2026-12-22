@@ -372,7 +372,6 @@ INLINE void storeRNS_K(__global ZP * restrict const x, const RNS_K r) { for (sz_
 INLINE void _forward4x1(const uint2_32 pq, ZP z[4], const ZP w1[2], const ZP w2[2])
 {
 	FWD2C(z[0], z[2], w1); FWD2C(z[1], z[3], w1);
-	// FWD2(z[0], z[2], w1[0]); FWD2(z[1], z[3], w1[0]);
 	FWD2(z[0], z[1], w2[0]); FWD2(z[2], z[3], w2[1]);
 }
 
@@ -380,7 +379,6 @@ INLINE void _backward4x1(const uint2_32 pq, ZP z[4], const ZP win1[2], const ZP 
 {
 	BCK2(z[0], z[1], win2[0]); BCK2(z[2], z[3], win2[1]);
 	BCK2C(z[0], z[2], win1); BCK2C(z[1], z[3], win1);
-	// BCK2(z[0], z[2], win1); BCK2(z[1], z[3], win1);
 }
 
 INLINE void _forward4x1_0(const uint2_32 pq, const sz_t lid, ZP z[4])
@@ -427,7 +425,6 @@ INLINE void _mul4(const uint2_32 pq, ZP z[4], const ZP zp[4], const ZP w)
 INLINE void _forward4x2(const uint2_32 pq, ZP2 z[4], const ZP w1[2], const ZP w2[2])
 {
 	FWD2Cv2(z[0], z[2], w1); FWD2Cv2(z[1], z[3], w1);
-	// FWD2v2(z[0], z[2], w1); FWD2v2(z[1], z[3], w1);
 	FWD2v2(z[0], z[1], w2[0]); FWD2v2(z[2], z[3], w2[1]);
 }
 
@@ -435,7 +432,6 @@ INLINE void _backward4x2(const uint2_32 pq, ZP2 z[4], const ZP win1[2], const ZP
 {
 	BCK2v2(z[0], z[1], win2[0]); BCK2v2(z[2], z[3], win2[1]);
 	BCK2Cv2(z[0], z[2], win1); BCK2Cv2(z[1], z[3], win1);
-	// BCK2v2(z[0], z[2], win1); BCK2v2(z[1], z[3], win1);
 }
 
 INLINE void _forward4x2_0(const uint2_32 pq, const sz_t lid, ZP2 z[4])
@@ -493,7 +489,6 @@ INLINE void _mul8(const uint2_32 pq, ZP2 z[4], const ZP2 zp[4], const ZP w, cons
 INLINE void _forward4x4(const uint2_32 pq, ZP4 z[4], const ZP w1[2], const ZP w2[2])
 {
 	FWD2Cv4(z[0], z[2], w1); FWD2Cv4(z[1], z[3], w1);
-	// FWD2v4(z[0], z[2], w1); FWD2v4(z[1], z[3], w1);
 	FWD2v4(z[0], z[1], w2[0]); FWD2v4(z[2], z[3], w2[1]);
 }
 
@@ -501,7 +496,6 @@ INLINE void _backward4x4(const uint2_32 pq, ZP4 z[4], const ZP win1[2], const ZP
 {
 	BCK2v4(z[0], z[1], win2[0]); BCK2v4(z[2], z[3], win2[1]);
 	BCK2Cv4(z[0], z[2], win1); BCK2Cv4(z[1], z[3], win1);
-	// BCK2v4(z[0], z[2], win1); BCK2v4(z[1], z[3], win1);
 }
 
 INLINE void _forward4x4_0(const uint2_32 pq, const sz_t lid, ZP4 z[4])
@@ -2478,7 +2472,7 @@ INLINE big_type big_add(const big_type x, const big_type y) { big_type r; r.l[0]
 INLINE big_type big_sub(const big_type x, const big_type y) { big_type r; r.l[0] = x.l[0] - y.l[0]; return r; }
 INLINE big_type big_neg(const big_type x) { big_type r; r.l[0] = -x.l[0]; return r; }
 INLINE big_type big_inc(const big_type x) { big_type r; r.l[0] = x.l[0] + 1; return r; }
-INLINE big_type big_add_pck(const big_type x, const pck_type y, const ulong8 base_const) { big_type r; r.l[0] = x.l[0] + y; return r; }	// PCK_FACTOR = 1
+INLINE big_type big_add_pck(const big_type x, const pck_type y) { big_type r; r.l[0] = x.l[0] + y; return r; }	// PCK_FACTOR = 1
 INLINE big_type big_mul_u32(const big_type x, const uint_32 y) { big_type r; r.l[0] = x.l[0] * (int_64)(y); return r; }
 INLINE int_32 big_div_rem32_2(big_type * const x, const uint_32 ds, const uint_32 dinv, const int shift) { return _divrem64_32(&(x->l[0]), ds, dinv, shift); }
 
@@ -2897,11 +2891,11 @@ INLINE int_96 big_div_rem96(big_type * const x, const uint_96 ds, const uint_96 
 
 #if (PCK_FACTOR <= 2)
 
-INLINE big_type big_add_pck(const big_type x, const pck_type y, const ulong8 base_const) { return big_add_i64(x, y); }
+INLINE big_type big_add_pck(const big_type x, const pck_type y) { return big_add_i64(x, y); }
 
 #elif (PCK_FACTOR == 4)
 
-INLINE big_type big_add_pck(const big_type x, const pck_type y, const ulong8 base_const) { return big_add(x, big_set_i128(y)); }
+INLINE big_type big_add_pck(const big_type x, const pck_type y) { return big_add(x, big_set_i128(y)); }
 
 #endif
 
@@ -3072,10 +3066,10 @@ INLINE RNS_K encode31(const RNS_K x, const uint_32 r) { return addmodK(mulmodK(x
 
 #if (PCK_FACTOR == 1)
 
-INLINE pck_type extract_shift(big_type * const f, const ulong8 base_const)
+INLINE pck_type extract_shift(big_type * const f, __global const uint_32 * restrict const bdiv)
 {
-	const int base_shl_32 = (int)(base_const.s2 >> 32);
-	const uint_32 base_32 = (uint_32)(base_const.s3), base_inv_32 = (uint_32)(base_const.s3 >> 32);
+	const int base_shl_32 = (int)(bdiv[0]);
+	const uint_32 base_32 = bdiv[1], base_inv_32 = bdiv[2];
 
 #if (PRM_COUNT == 2)
 	return (pck_type)(big_div_rem32_2(f, base_32, base_inv_32, base_shl_32));
@@ -3089,28 +3083,28 @@ INLINE RNS_K encode(const pck_type r)
 	return setK_i32((int_32)(r));
 }
 
-INLINE RNS_K extract_encode(big_type * const f, const ulong8 base_const)
+INLINE RNS_K extract_encode(big_type * const f, __global const uint_32 * restrict const bdiv)
 {
-	return encode(extract_shift(f, base_const));
+	return encode(extract_shift(f, bdiv));
 }
 
-INLINE RNS_K extract_encode_last(const big_type f, const ulong8 base_const)
+INLINE RNS_K extract_encode_last(const big_type f)
 {
 	return encode((pck_type)(f.l[0]));
 }
 
 #elif (PCK_FACTOR == 2)
 
-INLINE pck_type extract_shift(big_type * const f, const ulong8 base_const)
+INLINE pck_type extract_shift(big_type * const f, __global const uint_32 * restrict const bdiv)
 {
-	const int base2_shl_64 = (int)(base_const.s2);
-	const uint_64 base2_64 = (uint_64)(base_const.s0), base2_inv_64 = (uint_64)(base_const.s1);
+	const int base2_shl_64 = (int)(bdiv[3]);
+	const uint_64 base2_64 = bdiv[4] | ((uint_64)(bdiv[5]) << 32), base2_inv_64 = bdiv[6] | ((uint_64)(bdiv[7]) << 32);
 
 	return (pck_type)(big_div_rem64(f, base2_64, base2_inv_64, base2_shl_64));
 
 	/* two 32-bit divisions are slower
-	const int base_shl_32 = (int)(base_const.s2 >> 32);
-	const uint_32 base_32 = (uint_32)(base_const.s3), base_inv_32 = (uint_32)(base_const.s3 >> 32);
+	const int base_shl_32 = (int)(bdiv[0]);
+	const uint_32 base_32 = bdiv[1], base_inv_32 = bdiv[2];
 
 	return (pck_type)(big_div_rem32x2(f, base_32, base_inv_32, base_shl_32));*/
 }
@@ -3121,36 +3115,36 @@ INLINE RNS_K encode(const pck_type r)
 	return encode31(setK_i32(r1), r0);
 }
 
-INLINE RNS_K extract_encode(big_type * const f, const ulong8 base_const)
+INLINE RNS_K extract_encode(big_type * const f, __global const uint_32 * restrict const bdiv)
 {
-	return encode(extract_shift(f, base_const));
+	return encode(extract_shift(f, bdiv));
 }
 
-INLINE RNS_K extract_encode_last(const big_type f, const ulong8 base_const)
+INLINE RNS_K extract_encode_last(const big_type f)
 {
 	return encode((pck_type)(f.l[0]));
 }
 
 #elif (PCK_FACTOR == 4)
 
-INLINE pck_type extract_shift(big_type * const f, const ulong8 base_const)
+INLINE pck_type extract_shift(big_type * const f, __global const uint_32 * restrict const bdiv)
 {
 #ifdef DIVREM96
-	const int base4_shl_96 = (int)(base_const.s4 >> 32);
-	uint_96 base4_96; base4_96.h = (uint_32)(base_const.s4); base4_96.l = base_const.s5;
-	uint_96 base4_inv_96; base4_inv_96.h = (uint_32)(base_const.s6); base4_inv_96.l = base_const.s7;
+	const int base4_shl_96 = (int)(bdiv[8]);
+	uint_96 base4_96; base4_96.l = bdiv[9] | ((uint_64)(bdiv[10]) << 32); base4_96.h = bdiv[11];
+	uint_96 base4_inv_96; base4_inv_96.l = bdiv[12] | ((uint_64)(bdiv[13]) << 32); base4_inv_96.h = bdiv[14];
 
 	const int_96 r96 = big_div_rem96(f, base4_96, base4_inv_96, base4_shl_96);
 	pck_type r; r.l = r96.l; r.h = r96.h;
 	return r;
 #else
-	const int base2_shl_64 = (int)(base_const.s2);
-	const uint_64 base2_64 = (uint_64)(base_const.s0), base2_inv_64 = (uint_64)(base_const.s1);
-	const uint_64 base2 = base2_64 >> base2_shl_64;
+	const int base2_shl_64 = (int)(bdiv[3]);
+	const uint_64 base2_64 = bdiv[4] | ((uint_64)(bdiv[5]) << 32), base2_inv_64 = bdiv[6] | ((uint_64)(bdiv[7]) << 32);
 
 	const int_64 r0 = big_div_rem64(f, base2_64, base2_inv_64, base2_shl_64);
 	const int_64 r1 = big_div_rem64(f, base2_64, base2_inv_64, base2_shl_64);
 
+	const uint_64 base2 = base2_64 >> base2_shl_64;
 	return (pck_type)(int_128_madi(base2, r1, r0));
 #endif
 }
@@ -3174,12 +3168,12 @@ INLINE RNS_K encode(const pck_type r)
 	return encode31(x, r0);
 }
 
-INLINE RNS_K extract_encode(big_type * const f, const ulong8 base_const)
+INLINE RNS_K extract_encode(big_type * const f, __global const uint_32 * restrict const bdiv)
 {
-	return encode(extract_shift(f, base_const));
+	return encode(extract_shift(f, bdiv));
 }
 
-INLINE RNS_K extract_encode_last(const big_type f, const ulong8 base_const)
+INLINE RNS_K extract_encode_last(const big_type f)
 {
 	int_128 r; r.l = f.l[0]; r.h = (BIG_LSIZE == 1) ? f.h : (int_64)(f.l[1]);
 	return encode((pck_type)(r));
@@ -3188,19 +3182,19 @@ INLINE RNS_K extract_encode_last(const big_type f, const ulong8 base_const)
 #endif
 
 INLINE void carry_2(__global ZP * restrict const zi, const __local big_type * const cl, const pck_type * const r,
-	const ulong8 base_const, const sz_t lid)
+	__global const uint_32 * restrict const bdiv, const sz_t lid)
 {
 	big_type f = (lid != 0) ? cl[lid - 1] : big_zero();
 	for (size_t j = 0; j < 2; ++j)
 	{
 		// j = 0: |f| < 2 * N * (B - 1) + (B - 1) < B^2, j = 1: |f| < B + (B - 1), j = 2: |f| <= 1
-		f = big_add_pck(f, r[j], base_const);
-		const RNS_K u = extract_encode(&f, base_const);
+		f = big_add_pck(f, r[j]);
+		const RNS_K u = extract_encode(&f, bdiv);
 		if (lid > 0) storeRNS_K(&zi[j], u); else storeRNS_K_pck(&zi[j], r[j]);
 	}
 
-	f = big_add_pck(f, r[2], base_const);
-	const RNS_K u = extract_encode_last(f, base_const);
+	f = big_add_pck(f, r[2]);
+	const RNS_K u = extract_encode_last(f);
 	if (lid > 0) storeRNS_K(&zi[2], u); else storeRNS_K_pck(&zi[2], r[2]);
 
 	for (size_t j = 3; j < CARRY_LENGTH; ++j)
@@ -3211,7 +3205,8 @@ INLINE void carry_2(__global ZP * restrict const zi, const __local big_type * co
 }
 
 __kernel __attribute__((reqd_work_group_size(CARRY_WG_SZ, 1, 1)))
-void carry_dup(__global ZP * restrict const z, __global big_type * restrict const carry, const ulong8 base_const, const int_32 dup)
+void carry_dup(__global ZP * restrict const z, __global big_type * restrict const carry,
+	__global const uint_32 * restrict const bdiv, const int_32 dup)
 {
 	const sz_t id = (sz_t)get_global_id(0);
 	__global ZP * restrict const zi = &z[CARRY_LENGTH * id];
@@ -3226,7 +3221,7 @@ void carry_dup(__global ZP * restrict const z, __global big_type * restrict cons
 		big_type l = getK_i(loadRNS_K(&zi[j]));
 		if (dup != 0) l = big_add(l, l);
 		f = big_add(f, l);
-		r[j] = extract_shift(&f, base_const);
+		r[j] = extract_shift(&f, bdiv);
 	}
 
 	const sz_t lid = id % CARRY_WG_SZ;
@@ -3235,11 +3230,12 @@ void carry_dup(__global ZP * restrict const z, __global big_type * restrict cons
 
 	barrier(CLK_LOCAL_MEM_FENCE);
 
-	carry_2(zi, cl, r, base_const, lid);
+	carry_2(zi, cl, r, bdiv, lid);
 }
 
 __kernel
-void carry_complete(__global ZP * restrict const z, __global const big_type * restrict const carry, const ulong8 base_const)
+void carry_complete(__global ZP * restrict const z, __global const big_type * restrict const carry,
+	__global const uint_32 * restrict const bdiv)
 {
 	const sz_t id = (sz_t)get_global_id(0);
 	__global ZP * restrict const zi = &z[CARRY_LENGTH * CARRY_WG_SZ * id];
@@ -3249,13 +3245,13 @@ void carry_complete(__global ZP * restrict const z, __global const big_type * re
 	for (sz_t j = 0; j < 2; ++j)
 	{
 		const pck_type rj = loadRNS_K_pck(&zi[j]);
-		f = big_add_pck(f, rj, base_const);
-		storeRNS_K(&zi[j], extract_encode(&f, base_const));
+		f = big_add_pck(f, rj);
+		storeRNS_K(&zi[j], extract_encode(&f, bdiv));
 	}
 
 	const pck_type r2 = loadRNS_K_pck(&zi[2]);
-	f = big_add_pck(f, r2, base_const);
-	storeRNS_K(&zi[2], extract_encode_last(f, base_const));
+	f = big_add_pck(f, r2);
+	storeRNS_K(&zi[2], extract_encode_last(f));
 
 	for (size_t j = 3; j < CARRY_LENGTH; ++j)
 	{
@@ -3265,7 +3261,8 @@ void carry_complete(__global ZP * restrict const z, __global const big_type * re
 }
 
 __kernel __attribute__((reqd_work_group_size(CARRY_WG_SZ, 1, 1)))
-void mul_scalar(__global ZP * restrict const z, __global big_type * restrict const carry, const ulong8 base_const, const uint_32 a)
+void mul_scalar(__global ZP * restrict const z, __global big_type * restrict const carry,
+	__global const uint_32 * restrict const bdiv, const uint_32 a)
 {
 	const sz_t id = (sz_t)get_global_id(0);
 	__global ZP * restrict const zi = &z[CARRY_LENGTH * id];
@@ -3276,7 +3273,7 @@ void mul_scalar(__global ZP * restrict const z, __global big_type * restrict con
 	for (sz_t j = 0; j < CARRY_LENGTH; ++j)
 	{
 		f = big_add(f, big_mul_u32(getK_i(loadRNS_K(&zi[j])), a));
-		r[j] = extract_shift(&f, base_const);
+		r[j] = extract_shift(&f, bdiv);
 	}
 
 	const sz_t lid = id % CARRY_WG_SZ;
@@ -3285,7 +3282,7 @@ void mul_scalar(__global ZP * restrict const z, __global big_type * restrict con
 
 	barrier(CLK_LOCAL_MEM_FENCE);
 
-	carry_2(zi, cl, r, base_const, lid);
+	carry_2(zi, cl, r, bdiv, lid);
 }
 
 // --- misc ---

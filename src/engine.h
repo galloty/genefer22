@@ -58,7 +58,7 @@ private:
 	const size_t _prm_count, _pck_factor;
 	const uint32_t _base;
 
-	cl_mem _z = nullptr, _zp = nullptr, _w = nullptr, _carry = nullptr;
+	cl_mem _z = nullptr, _zp = nullptr, _w = nullptr, _bdiv = nullptr, _carry = nullptr;
 
 #if defined(SHORT_FUNC)
 	cl_kernel _forward4 = nullptr, _backward4 = nullptr, _forward4_0 = nullptr, _backward4_0 = nullptr;
@@ -126,15 +126,16 @@ public:
 		const size_t n = size_t(1) << LN;
 		const size_t size = _prm_count * n * sizeof(ZP);
 		const size_t reg_size = reg_count * size;
-		const size_t carry_max_size = n * _pck_factor * sizeof(int_32), carry_size = carry_max_size / CARRY_LENGTH;
+		const size_t carry_max_size = _prm_count * n * sizeof(uint_32), carry_size = carry_max_size / CARRY_LENGTH;
 
 		_z = _createBuffer(CL_MEM_READ_WRITE, reg_size);
 		_zp = _createBuffer(CL_MEM_READ_WRITE, size);
 		_w = _createBuffer(CL_MEM_READ_ONLY, size);
+		_bdiv = _createBuffer(CL_MEM_READ_ONLY, 15 * sizeof(uint_32));
 		_carry = _createBuffer(CL_MEM_READ_WRITE, carry_max_size);
 
 		_data_size = reg_size + 2 * size + carry_size;
-		_cache_size = 2 * size;	// z, w/wi for 1 <= s <= n / 4, carry
+		_cache_size = 2 * size + carry_size;	// z, w, carry
 	}
 
 	void release_memory()
@@ -142,8 +143,7 @@ public:
 #if defined(ocl_debug)
 		std::cout << "Free gpu memory." << std::endl;
 #endif
-		_releaseBuffer(_z); _releaseBuffer(_zp);
-		_releaseBuffer(_w); _releaseBuffer(_carry);
+		_releaseBuffer(_z); _releaseBuffer(_zp); _releaseBuffer(_w); _releaseBuffer(_bdiv); _releaseBuffer(_carry);
 	}
 
 ///////////////////////////////
@@ -181,46 +181,7 @@ private:
 		cl_kernel kernel = _createKernel(kernel_name);
 		_setKernelArg(kernel, 0, sizeof(cl_mem), &_z);
 		_setKernelArg(kernel, 1, sizeof(cl_mem), &_carry);
-
-		const uint32_t base = _base; const uint64_t base2 = base * uint64_t(base);
-		const int base_shl_32 = __builtin_clz(base);
-		const uint32_t base_32 = base << base_shl_32;	// 2^32/2 <= base_32 < 2^32
-		const uint32_t base_inv_32 = uint32_t((uint32_t(-1) | (uint64_t(~base_32) << 32)) / base_32);
-
-		const int base2_shl_64 = __builtin_clzll(base2);
-		const uint64_t base2_64 = base2 << base2_shl_64;	// 2^64/2 <= base2_64 < 2^64
-		const uint64_t base2_inv_64 = uint64_t((uint64_t(-1) | (__uint128_t(~base2_64) << 64)) / base2_64);
-
-		cl_ulong8 base_const{};
-		base_const.s[0] = base2_64;
-		base_const.s[1] = base2_inv_64;
-		base_const.s[2] = uint32_t(base2_shl_64) | (uint64_t(base_shl_32) << 32);
-		base_const.s[3] = uint32_t(base_32) | (uint64_t(base_inv_32) << 32);
-
-		const __uint128_t base4 = base2 * __uint128_t(base2);	// 95-bit
-		const uint64_t base4_h = uint64_t(base4 >> 64);
-		if ((_prm_count == 6) && (_pck_factor == 4) && (base4_h > 0) && (base4_h < (1u << 31)))
-		{
-			const int base4_shl_96 = __builtin_clz(uint32_t(base4_h));
-			const __uint128_t base4_96 = base4 << base4_shl_96;	// 2^96/2 <= base4_96 < 2^96
-
-			mpz_t beta, ds, t; mpz_inits(beta, ds, t, nullptr);
-			mpz_set_ui(beta, 1); mpz_mul_2exp(beta, beta, 96);
-			mpz_set_ui(ds, uint_32(base4_96 >> 64));
-			mpz_mul_2exp(ds, ds, 32); mpz_add_ui(ds, ds, uint_32(base4_96 >> 32));
-			mpz_mul_2exp(ds, ds, 32); mpz_add_ui(ds, ds, uint_32(base4_96));
-			mpz_set(t, beta); mpz_mul(t, t, t); mpz_sub_ui(t, t, 1); mpz_fdiv_q(t, t, ds); mpz_sub(t, t, beta);
-
-			base_const.s[4] = uint32_t(base4_96 >> 64) | (uint64_t(base4_shl_96) << 32);
-			base_const.s[5] = uint64_t(base4_96);
-			base_const.s[6] = uint32_t(t->_mp_d[1]);
-			base_const.s[7] = uint64_t(t->_mp_d[0]);
-
-			mpz_clears(beta, ds, t, nullptr);
-		}
-
-		_setKernelArg(kernel, 2, sizeof(cl_ulong8), &base_const);	// TODO base_const => 
-
+		_setKernelArg(kernel, 2, sizeof(cl_mem), &_bdiv);
 		_kernels.push_back(kernel);
 		return kernel;
 	}
@@ -358,6 +319,11 @@ public:
 		const size_t n = size_t(1) << LN;
 		const size_t size = n * sizeof(ZP);
 		_writeBuffer(_w, ptr, size, offset * size);
+	}
+
+	void write_memory_bdiv(const uint_32 * const ptr)
+	{
+		_writeBuffer(_bdiv, ptr, 15 * sizeof(uint_32));
 	}
 
 ///////////////////////////////

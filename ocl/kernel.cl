@@ -1237,12 +1237,7 @@ void mul8(__global VTYPE * restrict const zg, __global const VTYPE * restrict co
 
 #define B_64	(64 / 4)
 
-#if MAX_WG_SZ >= B_64 * CHUNK64
-#define ATTR_64() \
-	__attribute__((reqd_work_group_size(B_64 * CHUNK64, 1, 1)))
-#else
-#define ATTR_64()
-#endif
+#define ATTR_FB64()	__attribute__((reqd_work_group_size(B_64 * CHUNK64, 1, 1)))
 
 #define FORWARD_64() \
 	const sz_t k4 = ((4 * threadIdx) & ~(4 * 4 - 1)) + (threadIdx % 4); \
@@ -1250,7 +1245,7 @@ void mul8(__global VTYPE * restrict const zg, __global const VTYPE * restrict co
 	forward_4o(pq, (sz_t)1 << lm, zo, 1 * CHUNK64, &Zi[CHUNK64 * 4 * threadIdx], w, sj / 1);
 
 // __kernel
-// ATTR_64()
+// ATTR_FB64()
 // void forward64(__global VTYPE * restrict const zg, __global const ZP * restrict const wg, const int lm, const unsigned int s)
 // {
 // 	__local VTYPE Z[4 * B_64 * CHUNK64];
@@ -1259,7 +1254,7 @@ void mul8(__global VTYPE * restrict const zg, __global const VTYPE * restrict co
 // }
 
 __kernel
-ATTR_64()
+ATTR_FB64()
 void forward64_0(__global VTYPE * restrict const zg, __global const ZP * restrict const wg)
 {
 	const int lm = LN_SZ - LVSIZE - 6; const unsigned int s = 64 / 4;
@@ -1269,7 +1264,7 @@ void forward64_0(__global VTYPE * restrict const zg, __global const ZP * restric
 }
 
 __kernel
-ATTR_64()
+ATTR_FB64()
 void forward64_11(__global VTYPE * restrict const zg, __global const ZP * restrict const wg)
 {
 	const int lm = 11 - LVSIZE; const unsigned int s = N_SZ / (4 * VSIZE) >> lm;
@@ -1285,7 +1280,7 @@ void forward64_11(__global VTYPE * restrict const zg, __global const ZP * restri
 	backward_4(pq, 4 * CHUNK64, &Zi[CHUNK64 * k4], w, sji / 4);
 
 // __kernel
-// ATTR_64()
+// ATTR_FB64()
 // void backward64(__global VTYPE * restrict const zg, __global const ZP * restrict const wg, const int lm, const unsigned int s)
 // {
 // 	BACKWARD_64();
@@ -1293,7 +1288,7 @@ void forward64_11(__global VTYPE * restrict const zg, __global const ZP * restri
 // }
 
 __kernel
-ATTR_64()
+ATTR_FB64()
 void backward64_0(__global VTYPE * restrict const zg, __global const ZP * restrict const wg)
 {
 	const int lm = LN_SZ - LVSIZE - 6; const unsigned int s = 64 / 4;
@@ -1302,7 +1297,7 @@ void backward64_0(__global VTYPE * restrict const zg, __global const ZP * restri
 }
 
 __kernel
-ATTR_64()
+ATTR_FB64()
 void backward64_11(__global VTYPE * restrict const zg, __global const ZP * restrict const wg)
 {
 	const int lm = 11 - LVSIZE; const unsigned int s = N_SZ / (4 * VSIZE) >> lm;
@@ -1314,12 +1309,7 @@ void backward64_11(__global VTYPE * restrict const zg, __global const ZP * restr
 
 #define B_256	(256 / 4)
 
-#if MAX_WG_SZ >= B_256 * CHUNK256
-#define ATTR_256() \
-	__attribute__((reqd_work_group_size(B_256 * CHUNK256, 1, 1)))
-#else
-#define ATTR_256()
-#endif
+#define ATTR_FB256()	__attribute__((reqd_work_group_size(B_256 * CHUNK256, 1, 1)))
 
 #define FORWARD_256() \
 	const sz_t k16 = ((4 * threadIdx) & ~(4 * 16 - 1)) + (threadIdx % 16); \
@@ -1329,7 +1319,7 @@ void backward64_11(__global VTYPE * restrict const zg, __global const ZP * restr
 	forward_4o(pq, (sz_t)1 << lm, zo, 1 * CHUNK256, &Zi[CHUNK256 * 4 * threadIdx], w, sj / 1);
 
 // __kernel
-// ATTR_256()
+// ATTR_FB256()
 // void forward256(__global VTYPE * restrict const zg, __global const ZP * restrict const wg, const int lm, const unsigned int s)
 // {
 // 	__local VTYPE Z[4 * B_256 * CHUNK256];
@@ -1338,7 +1328,7 @@ void backward64_11(__global VTYPE * restrict const zg, __global const ZP * restr
 // }
 
 __kernel
-ATTR_256()
+ATTR_FB256()
 void forward256_0(__global VTYPE * restrict const zg, __global const ZP * restrict const wg)
 {
 	const int lm = LN_SZ - LVSIZE - 8; const unsigned int s = 256 / 4;
@@ -1356,7 +1346,7 @@ void forward256_0(__global VTYPE * restrict const zg, __global const ZP * restri
 	backward_4(pq, 16 * CHUNK256, &Zi[CHUNK256 * k16], w, sji / 16);
 
 // __kernel
-// ATTR_256()
+// ATTR_FB256()
 // void backward256(__global VTYPE * restrict const zg, __global const ZP * restrict const wg, const int lm, const unsigned int s)
 // {
 // 	BACKWARD_256();
@@ -1364,7 +1354,7 @@ void forward256_0(__global VTYPE * restrict const zg, __global const ZP * restri
 // }
 
 __kernel
-ATTR_256()
+ATTR_FB256()
 void backward256_0(__global VTYPE * restrict const zg, __global const ZP * restrict const wg)
 {
 	const int lm = LN_SZ - LVSIZE - 8; const unsigned int s = 256 / 4;
@@ -1376,12 +1366,7 @@ void backward256_0(__global VTYPE * restrict const zg, __global const ZP * restr
 
 #define B_1024	(1024 / 4)
 
-#if MAX_WG_SZ >= B_1024 * CHUNK1024
-#define ATTR_1024() \
-	__attribute__((reqd_work_group_size(B_1024 * CHUNK1024, 1, 1)))
-#else
-#define ATTR_1024()
-#endif
+#define ATTR_FB1024()	__attribute__((reqd_work_group_size(B_1024 * CHUNK1024, 1, 1)))
 
 #define FORWARD_1024() \
 	const sz_t k64 = ((4 * threadIdx) & ~(4 * 64 - 1)) + (threadIdx % 64); \
@@ -1393,7 +1378,7 @@ void backward256_0(__global VTYPE * restrict const zg, __global const ZP * restr
 	forward_4o(pq, (sz_t)1 << lm, zo, 1 * CHUNK1024, &Zi[CHUNK1024 * 4 * threadIdx], w, sj / 1);
 
 // __kernel
-// ATTR_1024()
+// ATTR_FB1024()
 // void forward1024(__global VTYPE * restrict const zg, __global const ZP * restrict const wg, const int lm, const unsigned int s)
 // {
 // 	__local VTYPE Z[4 * B_1024 * CHUNK1024];
@@ -1402,7 +1387,7 @@ void backward256_0(__global VTYPE * restrict const zg, __global const ZP * restr
 // }
 
 __kernel
-ATTR_1024()
+ATTR_FB1024()
 void forward1024_0(__global VTYPE * restrict const zg, __global const ZP * restrict const wg)
 {
 	const int lm = LN_SZ - LVSIZE - 10; const unsigned int s = 1024 / 4;
@@ -1422,7 +1407,7 @@ void forward1024_0(__global VTYPE * restrict const zg, __global const ZP * restr
 	backward_4(pq, 64 * CHUNK1024, &Zi[CHUNK1024 * k64], w, sji / 64);
 
 // __kernel
-// ATTR_1024()
+// ATTR_FB1024()
 // void backward1024(__global VTYPE * restrict const zg, __global const ZP * restrict const wg, const int lm, const unsigned int s)
 // {
 // 	BACKWARD_1024();
@@ -1430,7 +1415,7 @@ void forward1024_0(__global VTYPE * restrict const zg, __global const ZP * restr
 // }
 
 __kernel
-ATTR_1024()
+ATTR_FB1024()
 void backward1024_0(__global VTYPE * restrict const zg, __global const ZP * restrict const wg)
 {
 	const int lm = LN_SZ - LVSIZE - 10; const unsigned int s = 1024 / 4;
@@ -1441,6 +1426,8 @@ void backward1024_0(__global VTYPE * restrict const zg, __global const ZP * rest
 // -----------------
 
 #define L32S	(32 / VSIZE)
+
+#define ATTR_32()	__attribute__((reqd_work_group_size(L32S / 4 * BLK32, 1, 1)))
 
 #define DECLARE_VAR_32() \
 	__local VTYPE Z[L32S * BLK32]; \
@@ -1460,9 +1447,7 @@ void backward1024_0(__global VTYPE * restrict const zg, __global const ZP * rest
 	__local VTYPE * const Z4 = &Z32[4 * i8];
 
 __kernel
-#if MAX_WG_SZ >= L32S / 4 * BLK32
-	__attribute__((reqd_work_group_size(L32S / 4 * BLK32, 1, 1)))
-#endif
+ATTR_32()
 void square32(__global VTYPE * restrict const zg, __global const ZP * restrict const wg)
 {
 	DECLARE_VAR_32();
@@ -1479,6 +1464,8 @@ void square32(__global VTYPE * restrict const zg, __global const ZP * restrict c
 }
 
 #define L64S	(64 / VSIZE)
+
+#define ATTR_64()	__attribute__((reqd_work_group_size(L64S / 4 * BLK64, 1, 1)))
 
 #define DECLARE_VAR_64() \
 	__local VTYPE Z[L64S * BLK64]; \
@@ -1498,9 +1485,7 @@ void square32(__global VTYPE * restrict const zg, __global const ZP * restrict c
 	__local VTYPE * const Z4 = &Z64[4 * i16];
 
 __kernel
-#if MAX_WG_SZ >= L64S / 4 * BLK64
-	__attribute__((reqd_work_group_size(L64S / 4 * BLK64, 1, 1)))
-#endif
+ATTR_64()
 void square64(__global VTYPE * restrict const zg, __global const ZP * restrict const wg)
 {
 	DECLARE_VAR_64();
@@ -1513,6 +1498,8 @@ void square64(__global VTYPE * restrict const zg, __global const ZP * restrict c
 }
 
 #define L128S	(128 / VSIZE)
+
+#define ATTR_128()	__attribute__((reqd_work_group_size(L128S / 4 * BLK128, 1, 1)))
 
 #define DECLARE_VAR_128() \
 	__local VTYPE Z[L128S * BLK128]; \
@@ -1534,9 +1521,7 @@ void square64(__global VTYPE * restrict const zg, __global const ZP * restrict c
 	__local VTYPE * const Z4 = &Z128[4 * i32];
 
 __kernel
-#if MAX_WG_SZ >= L128S / 4 * BLK128
-	__attribute__((reqd_work_group_size(L128S / 4 * BLK128, 1, 1)))
-#endif
+ATTR_128()
 void square128(__global VTYPE * restrict const zg, __global const ZP * restrict const wg)
 {
 	DECLARE_VAR_128();
@@ -1555,6 +1540,8 @@ void square128(__global VTYPE * restrict const zg, __global const ZP * restrict 
 }
 
 #define L256S	(256 / VSIZE)
+
+#define ATTR_256()	__attribute__((reqd_work_group_size(L256S / 4 * BLK256, 1, 1)))
 
 #define DECLARE_VAR_256() \
 	__local VTYPE Z[L256S * BLK256]; \
@@ -1576,9 +1563,7 @@ void square128(__global VTYPE * restrict const zg, __global const ZP * restrict 
 	__local VTYPE * const Z4 = &Z256[4 * i64];
 
 __kernel
-#if MAX_WG_SZ >= L256S / 4 * BLK256
-	__attribute__((reqd_work_group_size(L256S / 4 * BLK256, 1, 1)))
-#endif
+ATTR_256()
 void square256(__global VTYPE * restrict const zg, __global const ZP * restrict const wg)
 {
 	DECLARE_VAR_256();
@@ -1593,6 +1578,8 @@ void square256(__global VTYPE * restrict const zg, __global const ZP * restrict 
 }
 
 #define L512S	(512 / VSIZE)
+
+#define ATTR_512()	__attribute__((reqd_work_group_size(L512S / 4 * BLK512, 1, 1)))
 
 #define DECLARE_VAR_512() \
 	__local VTYPE Z[L512S * BLK512]; \
@@ -1616,9 +1603,7 @@ void square256(__global VTYPE * restrict const zg, __global const ZP * restrict 
 	__local VTYPE * const Z4 = &Z512[4 * i128];
 
 __kernel
-#if MAX_WG_SZ >= L512S / 4 * BLK512
-	__attribute__((reqd_work_group_size(L512S / 4 * BLK512, 1, 1)))
-#endif
+ATTR_512()
 void square512(__global VTYPE * restrict const zg, __global const ZP * restrict const wg)
 {
 	DECLARE_VAR_512();
@@ -1639,6 +1624,8 @@ void square512(__global VTYPE * restrict const zg, __global const ZP * restrict 
 }
 
 #define L1024S	(1024 / VSIZE)
+
+#define ATTR_1024()	__attribute__((reqd_work_group_size(L1024S / 4 * BLK1024, 1, 1)))
 
 // if BLK1024 != 1 then const sz_t i1024 = (local_id & ~(L1024S / 4 - 1)) * 4, i256 = local_id % (L1024S / 4);
 // if BLK1024 = 1 then const sz_t i1024 = 0, i256 = local_id;
@@ -1664,9 +1651,7 @@ void square512(__global VTYPE * restrict const zg, __global const ZP * restrict 
 	__local VTYPE * const Z4 = &Z1024[4 * i256];
 
 __kernel
-#if MAX_WG_SZ >= L1024S / 4 * BLK1024
-	__attribute__((reqd_work_group_size(L1024S / 4 * BLK1024, 1, 1)))
-#endif
+ATTR_1024()
 void square1024(__global VTYPE * restrict const zg, __global const ZP * restrict const wg)
 {
 	DECLARE_VAR_1024();
@@ -1683,6 +1668,8 @@ void square1024(__global VTYPE * restrict const zg, __global const ZP * restrict
 }
 
 #define L2048S	(2048 / VSIZE)
+
+#define ATTR_2048()	__attribute__((reqd_work_group_size(L2048S / 4, 1, 1)))
 
 #define DECLARE_VAR_2048() \
 	__local VTYPE Z[L2048S]; \
@@ -1706,9 +1693,7 @@ void square1024(__global VTYPE * restrict const zg, __global const ZP * restrict
 	__local VTYPE * const Z4 = &Z[4 * i512];
 
 __kernel
-#if MAX_WG_SZ >= L2048S / 4
-	__attribute__((reqd_work_group_size(L2048S / 4, 1, 1)))
-#endif
+ATTR_2048()
 void square2048(__global VTYPE * restrict const zg, __global const ZP * restrict const wg)
 {
 	DECLARE_VAR_2048();
@@ -1732,6 +1717,8 @@ void square2048(__global VTYPE * restrict const zg, __global const ZP * restrict
 
 #define L4096S	(4096 / VSIZE)
 
+#define ATTR_4096()	__attribute__((reqd_work_group_size(L4096S / 4, 1, 1)))
+
 #define DECLARE_VAR_4096() \
 	__local VTYPE Z[L4096S]; \
 	\
@@ -1754,9 +1741,7 @@ void square2048(__global VTYPE * restrict const zg, __global const ZP * restrict
 	__local VTYPE * const Z4 = &Z[4 * i1024];
 
 __kernel
-#if MAX_WG_SZ >= L4096S / 4
-	__attribute__((reqd_work_group_size(L4096S / 4, 1, 1)))
-#endif
+ATTR_4096()
 void square4096(__global VTYPE * restrict const zg, __global const ZP * restrict const wg)
 {
 	DECLARE_VAR_4096();
@@ -1777,143 +1762,7 @@ void square4096(__global VTYPE * restrict const zg, __global const ZP * restrict
 // -----------------
 
 __kernel
-#if MAX_WG_SZ >= L32S / 4 * BLK32
-	__attribute__((reqd_work_group_size(L32S / 4 * BLK32, 1, 1)))
-#endif
-void fwd32p(__global VTYPE * restrict const zg, __global const ZP * restrict const wg)
-{
-	DECLARE_VAR_32();
-
-	forward_4i(pq, L32S / 4, Zi8, L32S / 4, zk, w, sj / (L32S / 4));
-#if VSIZE == 1
-	forward_4(pq, 2, Zi2, w, sj / 2);
-	write_4(8, zk, Z4);
-#else
-	fwd8_write(pq, L32S / 4, zk, Z4, w, sj);
-#endif
-}
-
-__kernel
-#if MAX_WG_SZ >= L64S / 4 * BLK64
-	__attribute__((reqd_work_group_size(L64S / 4 * BLK64, 1, 1)))
-#endif
-void fwd64p(__global VTYPE * restrict const zg, __global const ZP * restrict const wg)
-{
-	DECLARE_VAR_64();
-
-	forward_4i(pq, L64S / 4, Zi16, L64S / 4, zk, w, sj / (L64S / 4));
-	forward_4(pq, L64S / 16, Zi4, w, sj / (L64S / 16));
-	write_4(L64S / 4, zk, Z4);
-}
-
-__kernel
-#if MAX_WG_SZ >= L128S / 4 * BLK128
-	__attribute__((reqd_work_group_size(L128S / 4 * BLK128, 1, 1)))
-#endif
-void fwd128p(__global VTYPE * restrict const zg, __global const ZP * restrict const wg)
-{
-	DECLARE_VAR_128();
-
-	forward_4i(pq, L128S / 4, Zi32, L128S / 4, zk, w, sj / (L128S / 4));
-	forward_4(pq, L128S / 16, Zi8, w, sj / (L128S / 16));
-#if VSIZE == 1
-	forward_4(pq, 2, Zi2, w, sj / 2);
-	write_4(32, zk, Z4);
-#else
-	fwd8_write(pq, L128S / 4, zk, Z4, w, sj);
-#endif
-}
-
-__kernel
-#if MAX_WG_SZ >= L256S / 4 * BLK256
-	__attribute__((reqd_work_group_size(L256S / 4 * BLK256, 1, 1)))
-#endif
-void fwd256p(__global VTYPE * restrict const zg, __global const ZP * restrict const wg)
-{
-	DECLARE_VAR_256();
-
-	forward_4i(pq, L256S / 4, Zi64, L256S / 4, zk, w, sj / (L256S / 4));
-	forward_4(pq, L256S / 16, Zi16, w, sj / (L256S / 16));
-	forward_4(pq, L256S / 64, Zi4, w, sj / (L256S / 64));
-	write_4(L256S / 4, zk, Z4);
-}
-
-__kernel
-#if MAX_WG_SZ >= L512S / 4 * BLK512
-	__attribute__((reqd_work_group_size(L512S / 4 * BLK512, 1, 1)))
-#endif
-void fwd512p(__global VTYPE * restrict const zg, __global const ZP * restrict const wg)
-{
-	DECLARE_VAR_512();
-
-	forward_4i(pq, L512S / 4, Zi128, L512S / 4, zk, w, sj / (L512S / 4));
-	forward_4(pq, L512S / 16, Zi32, w, sj / (L512S / 16));
-	forward_4(pq, L512S / 64, Zi8, w, sj / (L512S / 64));
-#if VSIZE == 1
-	forward_4(pq, 2, Zi2, w, sj / 2);
-	write_4(128, zk, Z4);
-#else
-	fwd8_write(pq, L512S / 4, zk, Z4, w, sj);
-#endif
-}
-
-__kernel
-#if MAX_WG_SZ >= L1024S / 4 * BLK1024
-	__attribute__((reqd_work_group_size(L1024S / 4 * BLK1024, 1, 1)))
-#endif
-void fwd1024p(__global VTYPE * restrict const zg, __global const ZP * restrict const wg)
-{
-	DECLARE_VAR_1024();
-
-	forward_4i(pq, L1024S / 4, Zi256, L1024S / 4, zk, w, sj / (L1024S / 4));
-	forward_4(pq, L1024S / 16, Zi64, w, sj / (L1024S / 16));
-	forward_4(pq, L1024S / 64, Zi16, w, sj / (L1024S / 64));
-	forward_4(pq, L1024S / 256, Zi4, w, sj / (L1024S / 256));
-	write_4(L1024S / 4, zk, Z4);
-}
-
-__kernel
-#if MAX_WG_SZ >= L2048S / 4
-	__attribute__((reqd_work_group_size(L2048S / 4, 1, 1)))
-#endif
-void fwd2048p(__global VTYPE * restrict const zg, __global const ZP * restrict const wg)
-{
-	DECLARE_VAR_2048();
-
-	forward_4i(pq, L2048S / 4, Zi512, L2048S / 4, zk, w, sj / (L2048S / 4));
-	forward_4(pq, L2048S / 16, Zi128, w, sj / (L2048S / 16));
-	forward_4(pq, L2048S / 64, Zi32, w, sj / (L2048S / 64));
-	forward_4(pq, L2048S / 256, Zi8, w, sj / (L2048S / 256));
-#if VSIZE == 1
-	forward_4(pq, 2, Zi2, w, sj / 2);
-	write_4(512, zk, Z4);
-#else
-	fwd8_write(pq, L2048S / 4, zk, Z4, w, sj);
-#endif
-}
-
-__kernel
-#if MAX_WG_SZ >= L4096S / 4
-	__attribute__((reqd_work_group_size(L4096S / 4, 1, 1)))
-#endif
-void fwd4096p(__global VTYPE * restrict const zg, __global const ZP * restrict const wg)
-{
-	DECLARE_VAR_4096();
-
-	forward_4i(pq, L4096S / 4, Zi1024, L4096S / 4, zk, w, sj / (L4096S / 4));
-	forward_4(pq, L4096S / 16, Zi256, w, sj / (L4096S / 16));
-	forward_4(pq, L4096S / 64, Zi64, w, sj / (L4096S / 64));
-	forward_4(pq, L4096S / 256, Zi16, w, sj / (L4096S / 256));
-	forward_4(pq, L4096S / 1024, Zi4, w, sj / (L4096S / 1024));
-	write_4(L4096S / 4, zk, Z4);
-}
-
-// -----------------
-
-__kernel
-#if MAX_WG_SZ >= L32S / 4 * BLK32
-	__attribute__((reqd_work_group_size(L32S / 4 * BLK32, 1, 1)))
-#endif
+ATTR_32()
 void mul32(__global VTYPE * restrict const zg, __global const VTYPE * restrict const zpg, __global const ZP * restrict const wg)
 {
 	DECLARE_VAR_32();
@@ -1932,9 +1781,7 @@ void mul32(__global VTYPE * restrict const zg, __global const VTYPE * restrict c
 }
 
 __kernel
-#if MAX_WG_SZ >= L64S / 4 * BLK64
-	__attribute__((reqd_work_group_size(L64S / 4 * BLK64, 1, 1)))
-#endif
+ATTR_64()
 void mul64(__global VTYPE * restrict const zg, __global const VTYPE * restrict const zpg, __global const ZP * restrict const wg)
 {
 	DECLARE_VAR_64();
@@ -1949,9 +1796,7 @@ void mul64(__global VTYPE * restrict const zg, __global const VTYPE * restrict c
 }
 
 __kernel
-#if MAX_WG_SZ >= L128S / 4 * BLK128
-	__attribute__((reqd_work_group_size(L128S / 4 * BLK128, 1, 1)))
-#endif
+ATTR_128()
 void mul128(__global VTYPE * restrict const zg, __global const VTYPE * restrict const zpg, __global const ZP * restrict const wg)
 {
 	DECLARE_VAR_128();
@@ -1972,9 +1817,7 @@ void mul128(__global VTYPE * restrict const zg, __global const VTYPE * restrict 
 }
 
 __kernel
-#if MAX_WG_SZ >= L256S / 4 * BLK256
-	__attribute__((reqd_work_group_size(L256S / 4 * BLK256, 1, 1)))
-#endif
+ATTR_256()
 void mul256(__global VTYPE * restrict const zg, __global const VTYPE * restrict const zpg, __global const ZP * restrict const wg)
 {
 	DECLARE_VAR_256();
@@ -1991,9 +1834,7 @@ void mul256(__global VTYPE * restrict const zg, __global const VTYPE * restrict 
 }
 
 __kernel
-#if MAX_WG_SZ >= L512S / 4 * BLK512
-	__attribute__((reqd_work_group_size(L512S / 4 * BLK512, 1, 1)))
-#endif
+ATTR_512()
 void mul512(__global VTYPE * restrict const zg, __global const VTYPE * restrict const zpg, __global const ZP * restrict const wg)
 {
 	DECLARE_VAR_512();
@@ -2016,9 +1857,7 @@ void mul512(__global VTYPE * restrict const zg, __global const VTYPE * restrict 
 }
 
 __kernel
-#if MAX_WG_SZ >= L1024S / 4 * BLK1024
-	__attribute__((reqd_work_group_size(L1024S / 4 * BLK1024, 1, 1)))
-#endif
+ATTR_1024()
 void mul1024(__global VTYPE * restrict const zg, __global const VTYPE * restrict const zpg, __global const ZP * restrict const wg)
 {
 	DECLARE_VAR_1024();
@@ -2037,9 +1876,7 @@ void mul1024(__global VTYPE * restrict const zg, __global const VTYPE * restrict
 }
 
 __kernel
-#if MAX_WG_SZ >= L2048S / 4
-	__attribute__((reqd_work_group_size(L2048S / 4, 1, 1)))
-#endif
+ATTR_2048()
 void mul2048(__global VTYPE * restrict const zg, __global const VTYPE * restrict const zpg, __global const ZP * restrict const wg)
 {
 	DECLARE_VAR_2048();
@@ -2064,9 +1901,7 @@ void mul2048(__global VTYPE * restrict const zg, __global const VTYPE * restrict
 }
 
 __kernel
-#if MAX_WG_SZ >= L4096S / 4
-	__attribute__((reqd_work_group_size(L4096S / 4, 1, 1)))
-#endif
+ATTR_4096()
 void mul4096(__global VTYPE * restrict const zg, __global const VTYPE * restrict const zpg, __global const ZP * restrict const wg)
 {
 	DECLARE_VAR_4096();
@@ -2084,6 +1919,124 @@ void mul4096(__global VTYPE * restrict const zg, __global const VTYPE * restrict
 	backward_4(pq, L4096S / 64, Zi64, w, sji / (L4096S / 64));
 	backward_4(pq, L4096S / 16, Zi256, w, sji / (L4096S / 16));
 	backward_4o(pq, L4096S / 4, zk, L4096S / 4, Zi1024, w, sji / (L4096S / 4));
+}
+
+// -----------------
+
+__kernel
+ATTR_32()
+void fwd32p(__global VTYPE * restrict const zg, __global const ZP * restrict const wg)
+{
+	DECLARE_VAR_32();
+
+	forward_4i(pq, L32S / 4, Zi8, L32S / 4, zk, w, sj / (L32S / 4));
+#if VSIZE == 1
+	forward_4(pq, 2, Zi2, w, sj / 2);
+	write_4(8, zk, Z4);
+#else
+	fwd8_write(pq, L32S / 4, zk, Z4, w, sj);
+#endif
+}
+
+__kernel
+ATTR_64()
+void fwd64p(__global VTYPE * restrict const zg, __global const ZP * restrict const wg)
+{
+	DECLARE_VAR_64();
+
+	forward_4i(pq, L64S / 4, Zi16, L64S / 4, zk, w, sj / (L64S / 4));
+	forward_4(pq, L64S / 16, Zi4, w, sj / (L64S / 16));
+	write_4(L64S / 4, zk, Z4);
+}
+
+__kernel
+ATTR_128()
+void fwd128p(__global VTYPE * restrict const zg, __global const ZP * restrict const wg)
+{
+	DECLARE_VAR_128();
+
+	forward_4i(pq, L128S / 4, Zi32, L128S / 4, zk, w, sj / (L128S / 4));
+	forward_4(pq, L128S / 16, Zi8, w, sj / (L128S / 16));
+#if VSIZE == 1
+	forward_4(pq, 2, Zi2, w, sj / 2);
+	write_4(32, zk, Z4);
+#else
+	fwd8_write(pq, L128S / 4, zk, Z4, w, sj);
+#endif
+}
+
+__kernel
+ATTR_256()
+void fwd256p(__global VTYPE * restrict const zg, __global const ZP * restrict const wg)
+{
+	DECLARE_VAR_256();
+
+	forward_4i(pq, L256S / 4, Zi64, L256S / 4, zk, w, sj / (L256S / 4));
+	forward_4(pq, L256S / 16, Zi16, w, sj / (L256S / 16));
+	forward_4(pq, L256S / 64, Zi4, w, sj / (L256S / 64));
+	write_4(L256S / 4, zk, Z4);
+}
+
+__kernel
+ATTR_512()
+void fwd512p(__global VTYPE * restrict const zg, __global const ZP * restrict const wg)
+{
+	DECLARE_VAR_512();
+
+	forward_4i(pq, L512S / 4, Zi128, L512S / 4, zk, w, sj / (L512S / 4));
+	forward_4(pq, L512S / 16, Zi32, w, sj / (L512S / 16));
+	forward_4(pq, L512S / 64, Zi8, w, sj / (L512S / 64));
+#if VSIZE == 1
+	forward_4(pq, 2, Zi2, w, sj / 2);
+	write_4(128, zk, Z4);
+#else
+	fwd8_write(pq, L512S / 4, zk, Z4, w, sj);
+#endif
+}
+
+__kernel
+ATTR_1024()
+void fwd1024p(__global VTYPE * restrict const zg, __global const ZP * restrict const wg)
+{
+	DECLARE_VAR_1024();
+
+	forward_4i(pq, L1024S / 4, Zi256, L1024S / 4, zk, w, sj / (L1024S / 4));
+	forward_4(pq, L1024S / 16, Zi64, w, sj / (L1024S / 16));
+	forward_4(pq, L1024S / 64, Zi16, w, sj / (L1024S / 64));
+	forward_4(pq, L1024S / 256, Zi4, w, sj / (L1024S / 256));
+	write_4(L1024S / 4, zk, Z4);
+}
+
+__kernel
+ATTR_2048()
+void fwd2048p(__global VTYPE * restrict const zg, __global const ZP * restrict const wg)
+{
+	DECLARE_VAR_2048();
+
+	forward_4i(pq, L2048S / 4, Zi512, L2048S / 4, zk, w, sj / (L2048S / 4));
+	forward_4(pq, L2048S / 16, Zi128, w, sj / (L2048S / 16));
+	forward_4(pq, L2048S / 64, Zi32, w, sj / (L2048S / 64));
+	forward_4(pq, L2048S / 256, Zi8, w, sj / (L2048S / 256));
+#if VSIZE == 1
+	forward_4(pq, 2, Zi2, w, sj / 2);
+	write_4(512, zk, Z4);
+#else
+	fwd8_write(pq, L2048S / 4, zk, Z4, w, sj);
+#endif
+}
+
+__kernel
+ATTR_4096()
+void fwd4096p(__global VTYPE * restrict const zg, __global const ZP * restrict const wg)
+{
+	DECLARE_VAR_4096();
+
+	forward_4i(pq, L4096S / 4, Zi1024, L4096S / 4, zk, w, sj / (L4096S / 4));
+	forward_4(pq, L4096S / 16, Zi256, w, sj / (L4096S / 16));
+	forward_4(pq, L4096S / 64, Zi64, w, sj / (L4096S / 64));
+	forward_4(pq, L4096S / 256, Zi16, w, sj / (L4096S / 256));
+	forward_4(pq, L4096S / 1024, Zi4, w, sj / (L4096S / 1024));
+	write_4(L4096S / 4, zk, Z4);
 }
 
 #endif	// SHORT_FUNC

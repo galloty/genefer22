@@ -450,8 +450,13 @@ public:
 		src << " };" << std::endl;
 
 		const ZP two31 = 1u << 31;
-		src << "__constant uint c_two31[" << prm_count << "] = { " << Mod::toMonty(two31, 0) << "u";
-		for (size_t k = 1; k < prm_count; ++k) src << ", " << Mod::toMonty(two31, k) << "u";
+		const ZP two31_0 = Mod::toMonty(two31, 0);
+		src << "__constant uint2 c_two31[" << prm_count << "] = { (uint2)(" << two31_0 << "u, " << two31_0 * Mod::Q[0] << "u)";
+		for (size_t k = 1; k < prm_count; ++k)
+		{
+			const ZP two31_k = Mod::toMonty(two31, k);
+			src << ", (uint2)(" << two31_k << "u, " << two31_k * Mod::Q[k] << "u)";
+		}
 		src << " };" << std::endl;
 
 		for (size_t i = 1; i < prm_count; ++i)

@@ -131,7 +131,7 @@ public:
 		_z = _createBuffer(CL_MEM_READ_WRITE, reg_size);
 		_zp = _createBuffer(CL_MEM_READ_WRITE, size);
 		_w = _createBuffer(CL_MEM_READ_ONLY, size);
-		_bdiv = _createBuffer(CL_MEM_READ_ONLY, 15 * sizeof(uint_32));
+		_bdiv = _createBuffer(CL_MEM_READ_ONLY, 16 * sizeof(uint_32));
 		_carry = _createBuffer(CL_MEM_READ_WRITE, carry_max_size);
 
 		_data_size = reg_size + 2 * size + carry_size;

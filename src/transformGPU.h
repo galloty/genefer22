@@ -521,7 +521,7 @@ public:
 
 	virtual ~transformGPU()
 	{
-		_p_engine->release_command_buffers();
+		// _p_engine->release_command_buffers();
 		_p_engine->release_kernels();
 		_p_engine->release_memory();
 		_p_engine->clearProgram();

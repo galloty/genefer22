@@ -319,7 +319,8 @@ public:
 	size_t getMaxWorkGroupSize() const { return _maxWorkGroupSize; }
 	size_t getLocalMemSize() const { return _localMemSize; }
 	size_t getTimerResolution() const { return _timerResolution; }
-	bool isIntel() const { return (_vendor == EVendor::INTEL); }
+
+	void enableSync() { _isSync = true; }
 
 private:
 	static EVendor getVendor(const std::string & vendorString)
@@ -611,38 +612,39 @@ protected:
 		}
 	}
 
-protected:
-	cl_command_buffer_khr _createCommandBuffer()
-	{
-		// size_t size = 0;
-		// clGetDeviceInfo(_device, CL_DEVICE_EXTENSIONS, 0, nullptr, &size);
+// Not yet implemented
+// protected:
+// 	cl_command_buffer_khr _createCommandBuffer()
+// 	{
+// 		// size_t size = 0;
+// 		// clGetDeviceInfo(_device, CL_DEVICE_EXTENSIONS, 0, nullptr, &size);
 
-		// cl_khr_command_buffer ???
-		// char * const extensions = new char[size];
-		// clGetDeviceInfo(_device, CL_DEVICE_EXTENSIONS, size, extensions, nullptr);
-		// std::cout << extensions << std::endl;
-		// delete[] extensions;
-		clCreateCommandBufferKHR_fn pfn_clCreateCommandBufferKHR = (clCreateCommandBufferKHR_fn)clGetExtensionFunctionAddressForPlatform(_platform, "clCreateCommandBufferKHR");
-		if (pfn_clCreateCommandBufferKHR != nullptr)
-		{
-			cl_int err; cl_command_buffer_khr commandBuffer = pfn_clCreateCommandBufferKHR(1, &_queue, nullptr, &err);
-			oclFatal(err);
-			return commandBuffer;
-		}
-		else
-		{
-			pio::display(", cl_khr_command_buffer is not supported");
-			return nullptr;
-		}
-	}
+// 		// cl_khr_command_buffer ???
+// 		// char * const extensions = new char[size];
+// 		// clGetDeviceInfo(_device, CL_DEVICE_EXTENSIONS, size, extensions, nullptr);
+// 		// std::cout << extensions << std::endl;
+// 		// delete[] extensions;
+// 		clCreateCommandBufferKHR_fn pfn_clCreateCommandBufferKHR = (clCreateCommandBufferKHR_fn)clGetExtensionFunctionAddressForPlatform(_platform, "clCreateCommandBufferKHR");
+// 		if (pfn_clCreateCommandBufferKHR != nullptr)
+// 		{
+// 			cl_int err; cl_command_buffer_khr commandBuffer = pfn_clCreateCommandBufferKHR(1, &_queue, nullptr, &err);
+// 			oclFatal(err);
+// 			return commandBuffer;
+// 		}
+// 		else
+// 		{
+// 			pio::display(", cl_khr_command_buffer is not supported");
+// 			return nullptr;
+// 		}
+// 	}
 
-protected:
-	static void _releaseCommandBuffer(cl_command_buffer_khr & commandBuffer)
-	{
-		if (commandBuffer != nullptr)
-		{
-			// oclFatal(clReleaseCommandBufferKHR(commandBuffer));
-			commandBuffer = nullptr;
-		}
-	}
+// protected:
+// 	static void _releaseCommandBuffer(cl_command_buffer_khr & commandBuffer)
+// 	{
+// 		if (commandBuffer != nullptr)
+// 		{
+// 			// oclFatal(clReleaseCommandBufferKHR(commandBuffer));
+// 			commandBuffer = nullptr;
+// 		}
+// 	}
 };

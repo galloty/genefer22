@@ -91,7 +91,7 @@ private:
 
 public:
 	engine(const platform & platform, const size_t d, const size_t prm_count, const size_t pck_factor, const uint32_t b, const bool verbose)
-		: device(platform, d, verbose), _prm_count(prm_count), _pck_factor(pck_factor), _base(b) {}
+		: device(platform, d, verbose), _prm_count(prm_count), _pck_factor(pck_factor), _base(b) { if (LN <= 19) enableSync(); }
 	virtual ~engine() {}
 
 	// Warning: DECLARE_VAR_xx in kernel.cl must be modified if BLKxx = 1 or != 1.
@@ -329,25 +329,25 @@ public:
 
 ///////////////////////////////
 
-public:
-	void create_command_buffers()
-	{
-#if defined(ocl_debug)
-		std::cout << "Create ocl command buffers." << std::endl;
-#endif
+// public:
+// 	void create_command_buffers()
+// 	{
+// #if defined(ocl_debug)
+// 		std::cout << "Create ocl command buffers." << std::endl;
+// #endif
 
-		cl_command_buffer_khr squareCmdBuf = _createCommandBuffer();
-		if (squareCmdBuf != nullptr) _command_buffers.push_back(squareCmdBuf);
-	}
+// 		cl_command_buffer_khr squareCmdBuf = _createCommandBuffer();
+// 		if (squareCmdBuf != nullptr) _command_buffers.push_back(squareCmdBuf);
+// 	}
 
-	void release_command_buffers()
-	{
-#if defined(ocl_debug)
-		std::cout << "Release ocl command buffers." << std::endl;
-#endif
-		for (cl_command_buffer_khr & cmd_buf : _command_buffers) _releaseCommandBuffer(cmd_buf);
-		_command_buffers.clear();
-	}
+// 	void release_command_buffers()
+// 	{
+// #if defined(ocl_debug)
+// 		std::cout << "Release ocl command buffers." << std::endl;
+// #endif
+// 		for (cl_command_buffer_khr & cmd_buf : _command_buffers) _releaseCommandBuffer(cmd_buf);
+// 		_command_buffers.clear();
+// 	}
 
 ///////////////////////////////
 

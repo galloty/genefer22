@@ -7,12 +7,13 @@ Please give feedback to the authors if improvement is realized. It is distribute
 
 #pragma once
 
-#define CL_TARGET_OPENCL_VERSION 110
+#define CL_TARGET_OPENCL_VERSION 200
 #if defined(__APPLE__)
 	#include <OpenCL/cl.h>
 	#include <OpenCL/cl_ext.h>
 #else
 	#include <CL/cl.h>
+	#include <CL/cl_ext.h>
 #endif
 
 #include <cstdint>
@@ -293,8 +294,9 @@ public:
 		_context = clCreateContext(contextProperties, 1, &_device, nullptr, nullptr, &err_cc);
 		oclFatal(err_cc);
 		cl_int err_ccq;
-		_queueF = clCreateCommandQueue(_context, _device, 0, &err_ccq);
-		_queueP = clCreateCommandQueue(_context, _device, CL_QUEUE_PROFILING_ENABLE, &err_ccq);
+		_queueF = clCreateCommandQueueWithProperties(_context, _device, nullptr, &err_ccq);
+		const cl_queue_properties props[] = { CL_QUEUE_PROPERTIES, CL_QUEUE_PROFILING_ENABLE, 0 };
+		_queueP = clCreateCommandQueueWithProperties(_context, _device, props, &err_ccq);
 		_queue = _queueF;	// default queue is fast
 		oclFatal(err_ccq);
 
@@ -606,6 +608,41 @@ protected:
 			profile & prof = _profileMap[kernel];
 			prof.count++;
 			prof.time += dt;
+		}
+	}
+
+protected:
+	cl_command_buffer_khr _createCommandBuffer()
+	{
+		// size_t size = 0;
+		// clGetDeviceInfo(_device, CL_DEVICE_EXTENSIONS, 0, nullptr, &size);
+
+		// cl_khr_command_buffer ???
+		// char * const extensions = new char[size];
+		// clGetDeviceInfo(_device, CL_DEVICE_EXTENSIONS, size, extensions, nullptr);
+		// std::cout << extensions << std::endl;
+		// delete[] extensions;
+		clCreateCommandBufferKHR_fn pfn_clCreateCommandBufferKHR = (clCreateCommandBufferKHR_fn)clGetExtensionFunctionAddressForPlatform(_platform, "clCreateCommandBufferKHR");
+		if (pfn_clCreateCommandBufferKHR != nullptr)
+		{
+			cl_int err; cl_command_buffer_khr commandBuffer = pfn_clCreateCommandBufferKHR(1, &_queue, nullptr, &err);
+			oclFatal(err);
+			return commandBuffer;
+		}
+		else
+		{
+			pio::display(", cl_khr_command_buffer is not supported");
+			return nullptr;
+		}
+	}
+
+protected:
+	static void _releaseCommandBuffer(cl_command_buffer_khr & commandBuffer)
+	{
+		if (commandBuffer != nullptr)
+		{
+			// oclFatal(clReleaseCommandBufferKHR(commandBuffer));
+			commandBuffer = nullptr;
 		}
 	}
 };

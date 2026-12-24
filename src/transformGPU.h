@@ -502,6 +502,7 @@ public:
 		_p_engine->loadProgram(src.str());
 		_p_engine->alloc_memory(reg_count);
 		_p_engine->create_kernels();
+		// _p_engine->create_command_buffers();
 
 		ZP * const buf = _buf;
 		for (size_t k = 0; k < prm_count; ++k)
@@ -520,6 +521,7 @@ public:
 
 	virtual ~transformGPU()
 	{
+		_p_engine->release_command_buffers();
 		_p_engine->release_kernels();
 		_p_engine->release_memory();
 		_p_engine->clearProgram();

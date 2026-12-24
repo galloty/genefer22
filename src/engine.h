@@ -82,6 +82,7 @@ private:
 	cl_kernel _set = nullptr, _copy = nullptr, _copyp = nullptr;
 
 	std::vector<cl_kernel> _kernels;
+	std::vector<cl_command_buffer_khr> _command_buffers;
 
 	size_t _data_size, _cache_size;
 
@@ -328,6 +329,28 @@ public:
 
 ///////////////////////////////
 
+public:
+	void create_command_buffers()
+	{
+#if defined(ocl_debug)
+		std::cout << "Create ocl command buffers." << std::endl;
+#endif
+
+		cl_command_buffer_khr squareCmdBuf = _createCommandBuffer();
+		if (squareCmdBuf != nullptr) _command_buffers.push_back(squareCmdBuf);
+	}
+
+	void release_command_buffers()
+	{
+#if defined(ocl_debug)
+		std::cout << "Release ocl command buffers." << std::endl;
+#endif
+		for (cl_command_buffer_khr & cmd_buf : _command_buffers) _releaseCommandBuffer(cmd_buf);
+		_command_buffers.clear();
+	}
+
+///////////////////////////////
+
 private:
 	void ek(cl_kernel & kernel, const size_t localWorkSize, const size_t step)
 	{
@@ -495,7 +518,7 @@ public:
 #endif
 	}
 
-	void carry_dup(const bool dup)
+	void carry_dup(const bool dup)	// TODO carry_dup & carry
 	{
 		const int_32 idup = dup ? 1 : 0;
 		_setKernelArg(_carry_dup, 3, sizeof(int_32), &idup);

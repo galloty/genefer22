@@ -57,7 +57,7 @@ private:
 	T * const _transform;
 	const size_t _num_threads;
 	task * const _tasks;
-	std::atomic_bool _alive = false;
+	std::atomic_bool _alive = false, _suspended = false;
 	std::thread _threads[64];
 
 	bool is_alive() const
@@ -71,6 +71,13 @@ private:
 	{
 		std::atomic_thread_fence(std::memory_order_release);
 		_alive.store(value, std::memory_order_relaxed);
+	}
+
+	bool is_suspended() const
+	{
+		const bool b = _suspended.load(std::memory_order_relaxed);
+		if (!b) std::atomic_thread_fence(std::memory_order_acquire);
+		return b;
 	}
 
 public:
@@ -101,6 +108,12 @@ public:
 		align_delete((void *)_tasks);
 	}
 
+	void set_suspended(const bool value)
+	{
+		std::atomic_thread_fence(std::memory_order_release);
+		_suspended.store(value, std::memory_order_relaxed);
+	}
+
 	void exec(const size_t i, const EFunction fn)
 	{
 		_tasks[i - 1].set(fn);
@@ -123,7 +136,7 @@ public:
 private:
 	void work(const size_t thread_id)
 	{
-		if (!is_alive()) std::this_thread::sleep_for(std::chrono::milliseconds(100));
+		while (!is_alive()) std::this_thread::sleep_for(std::chrono::milliseconds(100));
 
 		task & task = _tasks[thread_id];
  
@@ -142,6 +155,7 @@ private:
 			}
 			else PAUSE();
 
+			if (is_suspended()) std::this_thread::sleep_for(std::chrono::milliseconds(100));
 			if (!is_alive()) return;
 		};
 	}

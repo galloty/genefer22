@@ -957,6 +957,8 @@ public:
 	}
 
 	double getError() const override { return _error; }
+
+	void setSuspended(const bool value) override { _parallel.set_suspended(value); }
 };
 
 template<size_t VSIZE>

@@ -74,6 +74,18 @@ protected:
 	}
 
 public:
+	void setSuspended(const bool value)
+	{
+		_transform->setSuspended(value);
+
+		if (_print_sr)
+		{
+			std::ostringstream ss_s; ss_s << "Boinc client is " << (value ? "suspended." : "resumed.") << std::endl;
+			pio::print(ss_s.str());
+		}
+		if (!value) _print_sr = false;
+	}
+
 	void quit()
 	{
 		std::atomic_thread_fence(std::memory_order_release);
@@ -387,16 +399,6 @@ private:
 		return true;
 	}
 
-	void printState(const bool suspended)
-	{
-		if (_print_sr)
-		{
-			std::ostringstream ss_s; ss_s << "Boinc client is " << (suspended ? "suspended." : "resumed.") << std::endl;
-			pio::print(ss_s.str());
-		}
-		if (!suspended) _print_sr = false;
-	}
-
 	void boincMonitor()
 	{
 		BOINC_STATUS status; boinc_get_status(&status);
@@ -404,14 +406,14 @@ private:
 
 		if (status.suspended != 0)
 		{
-			printState(true);
+			setSuspended(true);
 			while (status.suspended != 0)
 			{
 				std::this_thread::sleep_for(std::chrono::milliseconds(100));
 				boinc_get_status(&status);
 				if (boincQuitRequest(status)) { quit(); return; }
 			}
-			printState(false);
+			setSuspended(false);
 		}
 	}
 
@@ -422,7 +424,7 @@ private:
 
 		if (status.suspended != 0)
 		{
-			printState(true);
+			setSuspended(true);
 			saveContext(where, fast_checkpoints, i, chrono.getElapsedTime());
 			while (status.suspended != 0)
 			{
@@ -430,7 +432,7 @@ private:
 				boinc_get_status(&status);
 				if (boincQuitRequest(status)) { quit(); return; }
 			}
-			printState(false);
+			setSuspended(false);
 		}
 
 		if (boinc_time_to_checkpoint() != 0)

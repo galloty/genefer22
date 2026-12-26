@@ -69,6 +69,8 @@ public:
 	virtual bool readContext(file & cFile, const size_t num_regs) = 0;
 	virtual void saveContext(file & cFile, const size_t num_regs) const = 0;
 
+	virtual void setSuspended(const bool) {}
+
 	virtual double getError() const { return 0; }
 	virtual void info() const {}
 

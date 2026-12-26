@@ -295,6 +295,7 @@ public:
 		oclFatal(err_cc);
 		cl_int err_ccq;
 		_queueF = clCreateCommandQueueWithProperties(_context, _device, nullptr, &err_ccq);
+		oclFatal(err_ccq);
 		const cl_queue_properties props[] = { CL_QUEUE_PROPERTIES, CL_QUEUE_PROFILING_ENABLE, 0 };
 		_queueP = clCreateCommandQueueWithProperties(_context, _device, props, &err_ccq);
 		_queue = _queueF;	// default queue is fast

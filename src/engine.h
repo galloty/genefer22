@@ -18,6 +18,7 @@ Please give feedback to the authors if improvement is realized. It is distribute
 typedef uint_32		ZP;
 
 #define VSIZE	4
+#define ZOFFSET	0
 #define	CARRY_LENGTH	4u
 
 // #define SHORT_FUNC	1
@@ -58,7 +59,7 @@ private:
 	const size_t _prm_count, _pck_factor;
 	const uint32_t _base;
 
-	cl_mem _z = nullptr, _zp = nullptr, _w = nullptr, _bdiv = nullptr, _carry = nullptr;
+	cl_mem _z = nullptr, _zp = nullptr, _w = nullptr, _bdiv = nullptr, _cy = nullptr;
 
 #if defined(SHORT_FUNC)
 	cl_kernel _forward4 = nullptr, _backward4 = nullptr, _forward4_0 = nullptr, _backward4_0 = nullptr;
@@ -78,7 +79,7 @@ private:
 	cl_kernel _fwd512p = nullptr, _fwd1024p = nullptr, _fwd2048p = nullptr, _fwd4096p = nullptr;
 #endif
 
-	cl_kernel _carry_dup = nullptr, _carry_complete = nullptr, _mul_scalar = nullptr;
+	cl_kernel _carry = nullptr, _carry_dup = nullptr, _carry_complete = nullptr, _mul_scalar = nullptr;
 	cl_kernel _set = nullptr, _copy = nullptr, _copyp = nullptr;
 
 	std::vector<cl_kernel> _kernels;
@@ -124,19 +125,19 @@ public:
 #if defined(ocl_debug)
 		std::cout << "Alloc gpu memory." << std::endl;
 #endif
-		const size_t n = size_t(1) << LN;
-		const size_t size = _prm_count * n * sizeof(ZP);
-		const size_t reg_size = reg_count * size;
+		const size_t n = size_t(1) << LN, length = n + ZOFFSET;
+		const size_t zsize = _prm_count * n * sizeof(ZP), zlength = _prm_count * length * sizeof(ZP);
+		const size_t wsize = zsize;
 		const size_t carry_max_size = _prm_count * n * sizeof(uint_32), carry_size = carry_max_size / CARRY_LENGTH;
 
-		_z = _createBuffer(CL_MEM_READ_WRITE, reg_size);
-		_zp = _createBuffer(CL_MEM_READ_WRITE, size);
-		_w = _createBuffer(CL_MEM_READ_ONLY, size);
+		_z = _createBuffer(CL_MEM_READ_WRITE, reg_count * zlength);
+		_zp = _createBuffer(CL_MEM_READ_WRITE, zlength);
+		_w = _createBuffer(CL_MEM_READ_ONLY, wsize);
 		_bdiv = _createBuffer(CL_MEM_READ_ONLY, 16 * sizeof(uint_32));
-		_carry = _createBuffer(CL_MEM_READ_WRITE, carry_max_size);
+		_cy = _createBuffer(CL_MEM_READ_WRITE, carry_max_size);
 
-		_data_size = reg_size + 2 * size + carry_size;
-		_cache_size = 2 * size + carry_size;	// z, w, carry
+		_data_size = (reg_count + 1) * zsize + wsize + carry_size;
+		_cache_size = zsize + wsize + carry_size;
 	}
 
 	void release_memory()
@@ -144,7 +145,7 @@ public:
 #if defined(ocl_debug)
 		std::cout << "Free gpu memory." << std::endl;
 #endif
-		_releaseBuffer(_z); _releaseBuffer(_zp); _releaseBuffer(_w); _releaseBuffer(_bdiv); _releaseBuffer(_carry);
+		_releaseBuffer(_z); _releaseBuffer(_zp); _releaseBuffer(_w); _releaseBuffer(_bdiv); _releaseBuffer(_cy);
 	}
 
 ///////////////////////////////
@@ -181,7 +182,7 @@ private:
 	{
 		cl_kernel kernel = _createKernel(kernel_name);
 		_setKernelArg(kernel, 0, sizeof(cl_mem), &_z);
-		_setKernelArg(kernel, 1, sizeof(cl_mem), &_carry);
+		_setKernelArg(kernel, 1, sizeof(cl_mem), &_cy);
 		_setKernelArg(kernel, 2, sizeof(cl_mem), &_bdiv);
 		_kernels.push_back(kernel);
 		return kernel;
@@ -279,6 +280,7 @@ public:
 			CREATE_TRANSFORM_KERNELP(fwd4096p);
 		}
 #endif
+		CREATE_KERNEL_CARRY(carry);
 		CREATE_KERNEL_CARRY(carry_dup);
 		CREATE_KERNEL_CARRY(carry_complete);
 		CREATE_KERNEL_CARRY(mul_scalar);
@@ -303,22 +305,19 @@ public:
 public:
 	void read_memory(ZP * const ptr, const size_t offset, const size_t count = 1)
 	{
-		const size_t n = size_t(1) << LN;
-		const size_t size = n * sizeof(ZP);
-		_readBuffer(_z, ptr, count * size, offset * size);
+		const size_t n = size_t(1) << LN, length = (n + ZOFFSET) * sizeof(ZP);
+		_readBuffer(_z, ptr, count * length, offset * length);
 	}
 
 	void write_memory(const ZP * const ptr, const size_t offset, const size_t count = 1)
 	{
-		const size_t n = size_t(1) << LN;
-		const size_t size = n * sizeof(ZP);
-		_writeBuffer(_z, ptr, count * size, offset * size);
+		const size_t n = size_t(1) << LN, length = (n + ZOFFSET) * sizeof(ZP);
+		_writeBuffer(_z, ptr, count * length, offset * length);
 	}
 
 	void write_memory_w(const ZP * const ptr, const size_t offset)
 	{
-		const size_t n = size_t(1) << LN;
-		const size_t size = n * sizeof(ZP);
+		const size_t n = size_t(1) << LN, size = n * sizeof(ZP);
 		_writeBuffer(_w, ptr, size, offset * size);
 	}
 
@@ -518,11 +517,9 @@ public:
 #endif
 	}
 
-	void carry_dup(const bool dup)	// TODO carry_dup & carry
+	void carry_dup(const bool dup)
 	{
-		const int_32 idup = dup ? 1 : 0;
-		_setKernelArg(_carry_dup, 3, sizeof(int_32), &idup);
-		_executeKernel(_carry_dup, (1u << LN) / CARRY_LENGTH, 1u << _carry_shift[LN]);
+		_executeKernel(dup ? _carry_dup : _carry, (1u << LN) / CARRY_LENGTH, 1u << _carry_shift[LN]);
 		_executeKernel(_carry_complete, ((1u << LN) / CARRY_LENGTH) >> _carry_shift[LN]);
 	}
 
@@ -538,7 +535,7 @@ public:
 	void set(const uint_32 a)
 	{
 		_setKernelArg(_set, 1, sizeof(uint_32), &a);
-		_executeKernel(_set, 1u << (LN - 2));
+		_executeKernel(_set, _prm_count << (LN - 2));
 	}
 
 	void copy(const size_t reg_y, const size_t reg_x)

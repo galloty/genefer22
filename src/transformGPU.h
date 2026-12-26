@@ -329,7 +329,7 @@ for (size_t i = 0; i < n; ++i) \
 { \
 	size_t l = pck_factor - 1; \
 	RNS##K r; r.set_i(zi[pck_factor * i + l]); while (l > 0) {--l; r.encode(zi[pck_factor * i + l], rbase); } \
-	for (size_t k = 0; k < K; ++k) buf[k * n + i] = r.get_r(k); \
+	for (size_t k = 0; k < K; ++k) buf[k * length + i] = r.get_r(k); \
 }
 
 
@@ -393,7 +393,7 @@ public:
 				 const bool isBoinc, const size_t device, const size_t num_regs,
 				 const cl_platform_id boinc_platform_id, const cl_device_id boinc_device_id, const bool verbose)
 		: transform(size_t(1) << ln, ln, b, EKind::NTTpck), _prm_count(prm_count), _pck_factor(pck_factor), _reg_count(num_regs),
-		_base(b), _buf(new ZP[prm_count << LN])
+		_base(b), _buf(new ZP[(prm_count << LN) + prm_count * ZOFFSET])
 	{
 		const size_t n = size_t(1) << LN;
 		const size_t reg_count = _reg_count;
@@ -407,6 +407,7 @@ public:
 
 		src << "#define LN_SZ\t" << LN << std::endl;
 		src << "#define N_SZ\t" << n << "u" << std::endl;
+		src << "#define N_LENGTH\t" << n + ZOFFSET << "u" << std::endl;
 		src << "#define VSIZE\t" << VSIZE << std::endl;
 		src << "#define LVSIZE\t" << LVSIZE << std::endl;
 		src << "#define PRM_COUNT\t" << prm_count << std::endl;
@@ -536,7 +537,7 @@ public:
 protected:
 	void getZi(int32_t * const zi) const override
 	{
-		const size_t n = size_t(1) << LN;
+		const size_t n = size_t(1) << LN, length = n + ZOFFSET;
 		const int_32 base = int_32(_base);
 		const size_t pck_factor = _pck_factor;
 		ZP * const buf = _buf;
@@ -559,7 +560,7 @@ protected:
 			RNS2::big_type f = RNS2::big_type(0);
 			for (size_t i = 0; i < n; ++i)
 			{
-				ZP u[2]; for (size_t l = 0; l < pck_factor; ++l) u[l] = buf[l * n + i];
+				ZP u[2]; for (size_t l = 0; l < pck_factor; ++l) u[l] = buf[l * length + i];
 				f += RNS2(u).getS_i();
 				for (size_t l = 0; l < pck_factor; ++l)
 				{
@@ -573,7 +574,7 @@ protected:
 			RNS4::big_type f = RNS4::big_type(0);
 			for (size_t i = 0; i < n; ++i)
 			{
-				ZP u[4]; for (size_t l = 0; l < pck_factor; ++l) u[l] = buf[l * n + i];
+				ZP u[4]; for (size_t l = 0; l < pck_factor; ++l) u[l] = buf[l * length + i];
 				f += RNS4(u).getS_i();
 				for (size_t l = 0; l < pck_factor; ++l)
 				{
@@ -587,7 +588,7 @@ protected:
 
 	void setZi(const int32_t * const zi) override
 	{
-		const size_t n = size_t(1) << LN;
+		const size_t n = size_t(1) << LN, length = n + ZOFFSET;
 		const uint_32 base = _base;
 		const size_t prm_count = _prm_count, pck_factor = _pck_factor;
 		ZP * const buf = _buf;
@@ -597,7 +598,7 @@ protected:
 			for (size_t i = 0; i < n; ++i)
 			{
 				RNS2 r; r.set_i(zi[i]);
-				for (size_t k = 0; k < 2; ++k) buf[k * n + i] = r.get_r(k);
+				for (size_t k = 0; k < 2; ++k) buf[k * length + i] = r.get_r(k);
 			}
 		}
 		else if (prm_count == 3) { ENCODE_BUF(3); }
@@ -614,7 +615,7 @@ protected:
 public:
 	bool readContext(file & cfile, const size_t nregs) override
 	{
-		const size_t n = size_t(1) << LN;
+		const size_t n = size_t(1) << LN, length = n + ZOFFSET;
 		const size_t prm_count = _prm_count, reg_count = _reg_count;
 		const size_t num_regs = (nregs != 0) ? nregs : reg_count;
 		ZP * const buf = _buf;
@@ -630,7 +631,7 @@ public:
 
 		for (size_t i = 0; i < num_regs; ++i)
 		{
-			if (!cfile.read(reinterpret_cast<char *>(buf), prm_count * n * sizeof(ZP))) return false;
+			if (!cfile.read(reinterpret_cast<char *>(buf), prm_count * length * sizeof(ZP))) return false;
 			_p_engine->write_memory(buf, i * prm_count, prm_count);
 		}
 
@@ -639,7 +640,7 @@ public:
 
 	void saveContext(file & cfile, const size_t nregs) const override
 	{
-		const size_t n = size_t(1) << LN;
+		const size_t n = size_t(1) << LN, length = n + ZOFFSET;
 		const size_t prm_count = _prm_count, reg_count = _reg_count;
 		const size_t num_regs = (nregs != 0) ? nregs : reg_count;
 		ZP * const buf = _buf;
@@ -656,7 +657,7 @@ public:
 		for (size_t i = 0; i < num_regs; ++i)
 		{
 			_p_engine->read_memory(buf, i * prm_count, prm_count);
-			if (!cfile.write(reinterpret_cast<const char *>(buf), prm_count * n * sizeof(ZP))) return;
+			if (!cfile.write(reinterpret_cast<const char *>(buf), prm_count * length * sizeof(ZP))) return;
 		}
 	}
 

@@ -296,8 +296,7 @@ public:
 		cl_int err_ccq;
 		_queueF = clCreateCommandQueueWithProperties(_context, _device, nullptr, &err_ccq);
 		oclFatal(err_ccq);
-		const cl_queue_properties props[] = { CL_QUEUE_PROPERTIES, CL_QUEUE_PROFILING_ENABLE, 0 };
-		_queueP = clCreateCommandQueueWithProperties(_context, _device, props, &err_ccq);
+		_queueP = nullptr;	// _queueP is created if needed
 		_queue = _queueF;	// default queue is fast
 		oclFatal(err_ccq);
 
@@ -311,7 +310,7 @@ public:
 		std::ostringstream ss; ss << "Delete ocl device " << _d << "." << std::endl;
 		pio::display(ss.str());
 #endif
-		oclFatal(clReleaseCommandQueue(_queueP));
+		if (_queueP != nullptr) oclFatal(clReleaseCommandQueue(_queueP));
 		oclFatal(clReleaseCommandQueue(_queueF));
 		oclFatal(clReleaseContext(_context));
 	}
@@ -382,6 +381,14 @@ public:
 public:
 	void setProfiling(const bool enable)
 	{
+		if (_queueP == nullptr)
+		{
+			cl_int err_ccq;
+			const cl_queue_properties props[] = { CL_QUEUE_PROPERTIES, CL_QUEUE_PROFILING_ENABLE, 0 };
+			_queueP = clCreateCommandQueueWithProperties(_context, _device, props, &err_ccq);
+			oclFatal(err_ccq);
+		}
+
 		_profile = enable;
 		_queue = enable ? _queueP : _queueF;
 		resetProfiles();

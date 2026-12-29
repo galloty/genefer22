@@ -12,7 +12,10 @@ Please give feedback to the authors if improvement is realized. It is distribute
 #include "engine.h"
 #include "transform.h"
 
+#include "ocl/mod_arith.h"
+#include "ocl/ntt.h"
 #include "ocl/kernel.h"
+#include "ocl/carry.h"
 
 #define finline	__attribute__((always_inline))
 
@@ -476,10 +479,7 @@ public:
 		src << "#define CARRY_WG_SZ\t" << _p_engine->get_carry_workgroup_size() << "u" << std::endl;
 
 		src << "#define W_SHFT\t" << n << "u" << std::endl;
-		src << "#define WI_SHFT\t" << n / 2 << "u" << std::endl;
-#if defined(USE_WI)
-		src << "#define USE_WI\t" << 1 << std::endl;
-#endif
+
 		src << "#define BLK32\t" << _p_engine->get_blk32() << std::endl;
 		src << "#define BLK64\t" << _p_engine->get_blk64() << std::endl;
 		src << "#define BLK128\t" << _p_engine->get_blk128() << std::endl;
@@ -498,7 +498,10 @@ public:
 		src << "#define SHORT_FUNC\t" << 1 << std::endl;
 #endif
 
+		if (!_p_engine->readOpenCL("ocl/mod_arith.cl", "src/ocl/mod_arith.h", "src_ocl_mod_arith", src)) src << src_ocl_mod_arith;
+		if (!_p_engine->readOpenCL("ocl/ntt.cl", "src/ocl/ntt.h", "src_ocl_ntt", src)) src << src_ocl_ntt;
 		if (!_p_engine->readOpenCL("ocl/kernel.cl", "src/ocl/kernel.h", "src_ocl_kernel", src)) src << src_ocl_kernel;
+		if (!_p_engine->readOpenCL("ocl/carry.cl", "src/ocl/carry.h", "src_ocl_carry", src)) src << src_ocl_carry;
 
 		_p_engine->loadProgram(src.str());
 		_p_engine->alloc_memory(reg_count);

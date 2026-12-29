@@ -120,4 +120,45 @@ static const char * const src_ocl_mod_arith = \
 "{\n" \
 "	return (ZP4)(mulmod2(lhs.s01, rhs.s01, pq), mulmod2(lhs.s23, rhs.s23, pq));\n" \
 "}\n" \
+"\n" \
+"// --- div 64/32\n" \
+"\n" \
+"// Using notations of Modular SIMD arithmetic in Mathemagix, Joris van der Hoeven, Grégoire Lecerf, Guillaume Quintin, 2014, HAL.\n" \
+"// n = 31, alpha = 2^{n-2} = 2^29, s = r - 2, t = n + 1 = 32 => h = 1.\n" \
+"// b < 2^31, a < 2^29 b\n" \
+"// 2^{r-1} < b <= 2^r then a < 2^{r + 29} = 2^{s + 31} and (a >> s) < 2^31\n" \
+"// b_inv = [2^{s + 32} / b]\n" \
+"// b_inv < 2^{s + 32} / b < 2^{s + 32} / 2^{r-1} = 2^{s + 32} / 2^{s + 1} < 2^31\n" \
+"// Let h be the number of iterations in Barrett's reduction, we have h = [a / b] - [[a / 2^s] b_inv / 2^32].\n" \
+"// h = ([a/b] - a/b) + a/2^{s + 32} (2^{s + 32}/b - b_inv) + b_inv/2^32 (a/2^s - [a/2^s]) + ([a/2^s] b_inv / 2^32 - [[a/2^s] b_inv / 2^32])\n" \
+"// Then -1 + 0 + 0 + 0 < h < 0 + 1/2 (2^{s + 32}/b - b_inv) + b_inv/2^32 + 1,\n" \
+"// 0 <= h < 1 + 1/2 + 1/2 => h = 1.\n" \
+"INLINE void udiv32(uint_32 * const q, uint_32 * const r, const uint_64 a, const uint_32 b, const uint_32 b_inv, const int s)\n" \
+"{\n" \
+"	const uint_32 qe = mul_hi((uint_32)(a >> s), b_inv), re = (uint_32)(a) - qe * b;\n" \
+"	const bool o = (re >= b);\n" \
+"	*q = qe + (o ? 1 : 0); *r = re - (o ? b : 0);\n" \
+"}\n" \
+"\n" \
+"// 64 bits = 29 + 29 + 6 bits\n" \
+"// 29 + 6 = 35 bits: ((2^35 - 1) >> s) < 2^32 => s >= 3 => r >= 5\n" \
+"// 2^{r-1} < b => b >= 16\n" \
+"INLINE uint_32 udivrem64_32(uint_64 * const x, const uint_32 b, const uint_32 b_inv, const int s)\n" \
+"{\n" \
+"	const uint_64 h = (*x) >> 29;\n" \
+"	uint_32 qh, rh; udiv32(&qh, &rh, h, b, b_inv, s);\n" \
+"	const uint_64 l = ((*x) & ((1u << 29) - 1)) | ((uint_64)(rh) << 29);\n" \
+"	uint_32 ql, rl; udiv32(&ql, &rl, l, b, b_inv, s);\n" \
+"	(*x) = ql | ((uint_64)(qh) << 29);\n" \
+"	return rl;\n" \
+"}\n" \
+"\n" \
+"INLINE int_32 divrem64_32(int_64 * const x, const uint_32 b, const uint_32 b_inv, const int s)\n" \
+"{\n" \
+"	const bool is_neg = ((*x) < 0);\n" \
+"	uint_64 u = abs(*x);\n" \
+"	const uint_32 ru = udivrem64_32(&u, b, b_inv, s);\n" \
+"	(*x) = is_neg ? -(int_64)(u) : (int_64)(u);\n" \
+"	return is_neg ? -(int_32)(ru) : (int_32)(ru);\n" \
+"}\n" \
 "";

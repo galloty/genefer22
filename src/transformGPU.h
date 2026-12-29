@@ -14,6 +14,7 @@ Please give feedback to the authors if improvement is realized. It is distribute
 
 #include "ocl/mod_arith.h"
 #include "ocl/ntt.h"
+#include "ocl/rns2.h"
 #include "ocl/kernel.h"
 #include "ocl/carry.h"
 
@@ -389,6 +390,10 @@ private:
 
 			mpz_clears(beta, ds, v, nullptr);
 		}
+
+		const int b_s_32 = int(31 - __builtin_clz(base) - 1);
+		const uint_32 b_inv_32 = uint_32((uint_64(1) << (b_s_32 + 32)) / base);
+		bdiv[16] = uint_32(base); bdiv[17] = uint_32(b_s_32); bdiv[18] = b_inv_32;
 	}
 
 public:
@@ -500,7 +505,8 @@ public:
 
 		if (!_p_engine->readOpenCL("ocl/mod_arith.cl", "src/ocl/mod_arith.h", "src_ocl_mod_arith", src)) src << src_ocl_mod_arith;
 		if (!_p_engine->readOpenCL("ocl/ntt.cl", "src/ocl/ntt.h", "src_ocl_ntt", src)) src << src_ocl_ntt;
-		if (!_p_engine->readOpenCL("ocl/kernel.cl", "src/ocl/kernel.h", "src_ocl_kernel", src)) src << src_ocl_kernel;
+		if (prm_count == 2) { if (!_p_engine->readOpenCL("ocl/rns2.cl", "src/ocl/rns2.h", "src_ocl_rns2", src)) src << src_ocl_rns2; }
+		else if (!_p_engine->readOpenCL("ocl/kernel.cl", "src/ocl/kernel.h", "src_ocl_kernel", src)) src << src_ocl_kernel;
 		if (!_p_engine->readOpenCL("ocl/carry.cl", "src/ocl/carry.h", "src_ocl_carry", src)) src << src_ocl_carry;
 
 		_p_engine->loadProgram(src.str());
@@ -515,7 +521,7 @@ public:
 			_p_engine->write_memory_w(buf, k);
 		}
 
-		uint_32 bdiv[15];
+		uint_32 bdiv[32];	// TODO 16?
 		set_base_divisors(bdiv, b, divrem96);
 		_p_engine->write_memory_bdiv(bdiv);
 

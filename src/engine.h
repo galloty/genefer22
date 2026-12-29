@@ -133,7 +133,7 @@ public:
 		_z = _createBuffer(CL_MEM_READ_WRITE, reg_count * zlength);
 		_zp = _createBuffer(CL_MEM_READ_WRITE, zlength);
 		_w = _createBuffer(CL_MEM_READ_ONLY, wsize);
-		_bdiv = _createBuffer(CL_MEM_READ_ONLY, 16 * sizeof(uint_32));
+		_bdiv = _createBuffer(CL_MEM_READ_ONLY, 32 * sizeof(uint_32));	// TODO 16
 		_cy = _createBuffer(CL_MEM_READ_WRITE, carry_max_size);
 
 		_data_size = (reg_count + 1) * zsize + wsize + carry_size;
@@ -323,7 +323,7 @@ public:
 
 	void write_memory_bdiv(const uint_32 * const ptr)
 	{
-		_writeBuffer(_bdiv, ptr, 15 * sizeof(uint_32));
+		_writeBuffer(_bdiv, ptr, 32 * sizeof(uint_32));	// TODO 15?
 	}
 
 ///////////////////////////////

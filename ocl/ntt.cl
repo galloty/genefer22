@@ -15,7 +15,7 @@ typedef uint4	ZP4;
 typedef uint2	uint2_32;
 #define LN_SZ			16
 #define N_SZ			65536u
-#define N_LENGTH		655440u
+#define N_LENGTH		65540u
 #define VSIZE			4
 #define LVSIZE			2
 __constant uint2 c_pq[3] = { (uint2)(3u, 2u), (uint2)(5u, 4u), (uint2)(7u, 6u) };

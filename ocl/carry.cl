@@ -12,7 +12,7 @@ typedef uint	uint_32;
 typedef uint	ZP;
 typedef uint4	ZP4;
 #define N_SZ			65536u
-#define N_LENGTH		655440u
+#define N_LENGTH		65540u
 #define PRM_COUNT		3
 #define CARRY_LENGTH	4u
 #define CARRY_WG_SZ		256u

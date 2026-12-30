@@ -24,7 +24,7 @@ static const char * const src_ocl_carry = \
 "typedef uint	ZP;\n" \
 "typedef uint4	ZP4;\n" \
 "#define N_SZ			65536u\n" \
-"#define N_LENGTH		655440u\n" \
+"#define N_LENGTH		65540u\n" \
 "#define PRM_COUNT		3\n" \
 "#define CARRY_LENGTH	4u\n" \
 "#define CARRY_WG_SZ		256u\n" \

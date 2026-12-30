@@ -26,7 +26,7 @@ static const char * const src_ocl_rns2 = \
 "typedef uint	ZP;\n" \
 "typedef uint2	ZP2;\n" \
 "typedef uint4	ZP4;\n" \
-"#define N_LENGTH		655440u\n" \
+"#define N_LENGTH		65540u\n" \
 "#define PRM_COUNT		2\n" \
 "#define Q0				2u\n" \
 "#define INVP1_P0		3u\n" \
@@ -34,15 +34,14 @@ static const char * const src_ocl_rns2 = \
 "__constant uint2 c_two31[3] = { (uint2)(1u, 2u), (uint2)(1u, 2u), (uint2)(1u, 2u) };\n" \
 "uint_32 set_i32(const int_32 i, const uint_32 p) { return 0u; }\n" \
 "ZP submulmod(const ZP lhs, const ZP rhs, const ZP m, const uint_32 p, const uint_32 q) { return 0u; }\n" \
-"ZP muladdmod_const(const ZP lhs, const ZP2 m, const ZP rhs, const uint_32 p) { return 0u; }\n" \
-"int_32 divrem64_32(int_64 * const x, const uint_32 b, const uint_32 b_inv, const int s) { return 0u; }\n" \
+"int_32 int_64_divrem_32(int_64 * const x, const uint_32 b, const uint_32 b_inv, const int s) { return 0u; }\n" \
 "#endif\n" \
 "\n" \
 "typedef struct { ZP r[PRM_COUNT]; } RNS_K;\n" \
 "\n" \
 "INLINE RNS_K setK_i32(const int_32 i) { RNS_K r; for (sz_t k = 0; k < PRM_COUNT; ++k) r.r[k] = set_i32(i, c_pq[k].s0); return r; }\n" \
 "\n" \
-"typedef int_32 pck_type;\n" \
+"typedef int_32 pck_type;	// PCK_FACTOR = 1\n" \
 "\n" \
 "INLINE void loadRNS_K_pck4(pck_type r[4], __global const ZP * restrict const x)\n" \
 "{\n" \
@@ -81,7 +80,7 @@ static const char * const src_ocl_rns2 = \
 "	const uint_32 b = bdiv[16], b_inv = bdiv[18];\n" \
 "	const int s = (int)(bdiv[17]);\n" \
 "\n" \
-"	return (pck_type)divrem64_32(f, b, b_inv, s);\n" \
+"	return (pck_type)int_64_divrem_32(f, b, b_inv, s);\n" \
 "}\n" \
 "\n" \
 "INLINE RNS_K encode(const pck_type r)\n" \

@@ -14,7 +14,7 @@ typedef long	int_64;
 typedef uint	ZP;
 typedef uint2	ZP2;
 typedef uint4	ZP4;
-#define N_LENGTH		655440u
+#define N_LENGTH		65540u
 #define PRM_COUNT		2
 #define Q0				2u
 #define INVP1_P0		3u
@@ -22,15 +22,14 @@ __constant uint2 c_pq[3] = { (uint2)(3u, 2u), (uint2)(5u, 4u), (uint2)(7u, 6u) }
 __constant uint2 c_two31[3] = { (uint2)(1u, 2u), (uint2)(1u, 2u), (uint2)(1u, 2u) };
 uint_32 set_i32(const int_32 i, const uint_32 p) { return 0u; }
 ZP submulmod(const ZP lhs, const ZP rhs, const ZP m, const uint_32 p, const uint_32 q) { return 0u; }
-ZP muladdmod_const(const ZP lhs, const ZP2 m, const ZP rhs, const uint_32 p) { return 0u; }
-int_32 divrem64_32(int_64 * const x, const uint_32 b, const uint_32 b_inv, const int s) { return 0u; }
+int_32 int_64_divrem_32(int_64 * const x, const uint_32 b, const uint_32 b_inv, const int s) { return 0u; }
 #endif
 
 typedef struct { ZP r[PRM_COUNT]; } RNS_K;
 
 INLINE RNS_K setK_i32(const int_32 i) { RNS_K r; for (sz_t k = 0; k < PRM_COUNT; ++k) r.r[k] = set_i32(i, c_pq[k].s0); return r; }
 
-typedef int_32 pck_type;
+typedef int_32 pck_type;	// PCK_FACTOR = 1
 
 INLINE void loadRNS_K_pck4(pck_type r[4], __global const ZP * restrict const x)
 {
@@ -69,7 +68,7 @@ INLINE pck_type extract_shift(big_type * const f, __global const uint_32 * restr
 	const uint_32 b = bdiv[16], b_inv = bdiv[18];
 	const int s = (int)(bdiv[17]);
 
-	return (pck_type)divrem64_32(f, b, b_inv, s);
+	return (pck_type)int_64_divrem_32(f, b, b_inv, s);
 }
 
 INLINE RNS_K encode(const pck_type r)

@@ -27,7 +27,7 @@ static const char * const src_ocl_ntt = \
 "typedef uint2	uint2_32;\n" \
 "#define LN_SZ			16\n" \
 "#define N_SZ			65536u\n" \
-"#define N_LENGTH		655440u\n" \
+"#define N_LENGTH		65540u\n" \
 "#define VSIZE			4\n" \
 "#define LVSIZE			2\n" \
 "__constant uint2 c_pq[3] = { (uint2)(3u, 2u), (uint2)(5u, 4u), (uint2)(7u, 6u) };\n" \

@@ -15,6 +15,7 @@ Please give feedback to the authors if improvement is realized. It is distribute
 #include "ocl/mod_arith.h"
 #include "ocl/ntt.h"
 #include "ocl/rns2.h"
+#include "ocl/rns3_1.h"
 #include "ocl/kernel.h"
 #include "ocl/carry.h"
 
@@ -506,7 +507,12 @@ public:
 		if (!_p_engine->readOpenCL("ocl/mod_arith.cl", "src/ocl/mod_arith.h", "src_ocl_mod_arith", src)) src << src_ocl_mod_arith;
 		if (!_p_engine->readOpenCL("ocl/ntt.cl", "src/ocl/ntt.h", "src_ocl_ntt", src)) src << src_ocl_ntt;
 		if (prm_count == 2) { if (!_p_engine->readOpenCL("ocl/rns2.cl", "src/ocl/rns2.h", "src_ocl_rns2", src)) src << src_ocl_rns2; }
-		else if (!_p_engine->readOpenCL("ocl/kernel.cl", "src/ocl/kernel.h", "src_ocl_kernel", src)) src << src_ocl_kernel;
+		else if (prm_count == 3)
+		{
+			if (pck_factor == 1) { if (!_p_engine->readOpenCL("ocl/rns3_1.cl", "src/ocl/rns3_1.h", "src_ocl_rns3_1", src)) src << src_ocl_rns3_1; }
+			else { if (!_p_engine->readOpenCL("ocl/kernel.cl", "src/ocl/kernel.h", "src_ocl_kernel", src)) src << src_ocl_kernel; }
+		}
+		else { if (!_p_engine->readOpenCL("ocl/kernel.cl", "src/ocl/kernel.h", "src_ocl_kernel", src)) src << src_ocl_kernel; }
 		if (!_p_engine->readOpenCL("ocl/carry.cl", "src/ocl/carry.h", "src_ocl_carry", src)) src << src_ocl_carry;
 
 		_p_engine->loadProgram(src.str());

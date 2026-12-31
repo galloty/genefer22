@@ -85,8 +85,13 @@ private:
 			if (_isBoinc) throw std::runtime_error("Cannot write 'results.txt' file");
 			return false;
 		}
-		std::fprintf(out_file, "%s", str.c_str());
-		std::fclose(out_file);
+		const int written = std::fprintf(out_file, "%s", str.c_str());
+		const int closed = std::fclose(out_file);
+		if ((written < 0) || (closed != 0))
+		{
+			if (_isBoinc) throw std::runtime_error("Cannot write 'results.txt' file");
+			return false;
+		}
 		return true;
 	}
 

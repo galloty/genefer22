@@ -63,7 +63,7 @@ INLINE ZP submulmod(const ZP lhs, const ZP rhs, const ZP m, const uint_32 p, con
 
 INLINE ZP sqrmod(const ZP lhs, const uint2_32 pq) { return mulmod(lhs, lhs, pq); }
 
-INLINE uint_32 set_i32(const int_32 i, const uint_32 p) { return (uint_32)(i) + ((i < 0) ? p : 0); }
+INLINE ZP set_i32(const int_32 i, const uint_32 p) { return (uint_32)(i) + ((i < 0) ? p : 0); }
 
 // --- v2
 
@@ -175,8 +175,10 @@ typedef struct { uint_64 l; int_32 h; } int_96;
 INLINE int_96 int_96_zero() { int_96 r; r.l = 0; r.h = 0; return r; }
 
 INLINE int_32 int_96_get_i32(const int_96 x) { return (int_32)(x.l); }
-
 INLINE int_96 int_96_set_i32(const int_32 x) { int_96 r; r.l = (uint_64)(x); r.h = (int_32)((x < 0) ? -1 : 0); return r; }
+
+INLINE int_64 int_96_get_i64(const int_96 x) { return (int_64)(x.l); }
+INLINE int_96 int_96_set_i64(const int_64 x) { int_96 r; r.l = (uint_64)(x); r.h = (int_32)((x < 0) ? -1 : 0); return r; }
 
 INLINE int_96 int_96_add(const int_96 x, const int_96 y)
 {

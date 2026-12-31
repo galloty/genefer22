@@ -21,10 +21,7 @@ static const char * const src_ocl_kernel = \
 "\n" \
 "// --- RNS\n" \
 "\n" \
-"typedef struct { ZP r[PRM_COUNT]; } RNS_K;\n" \
-"\n" \
 "INLINE RNS_K setK_u32(const uint_32 u) { RNS_K r; for (sz_t k = 0; k < PRM_COUNT; ++k) r.r[k] = u; return r; }\n" \
-"INLINE RNS_K setK_i32(const int_32 i) { RNS_K r; for (sz_t k = 0; k < PRM_COUNT; ++k) r.r[k] = set_i32(i, c_pq[k].s0); return r; }\n" \
 "\n" \
 "INLINE RNS_K mul_two31_addmodK(const RNS_K lhs, const RNS_K rhs)\n" \
 "{\n" \
@@ -483,51 +480,10 @@ static const char * const src_ocl_kernel = \
 "\n" \
 "#if (PRM_COUNT >= 3)\n" \
 "\n" \
-"typedef struct { uint_64 l; int_32 h; } int_96;\n" \
-"\n" \
 "INLINE int_96 uint_96_rshift(const uint_96 a, const int s)	// 0 < s < 32\n" \
 "{\n" \
 "	int_96 r; r.h = (int_32)(a.h >> s); r.l = (a.l >> s) | ((uint_64)(a.h) << (64 - s));\n" \
 "	return r; \n" \
-"}\n" \
-"\n" \
-"INLINE int_96 int_96_neg(const int_96 a)\n" \
-"{\n" \
-"	int_96 r;\n" \
-"#if defined(PTX_ASM)\n" \
-"	asm (\"{\\n\\t\"\n" \
-"		\"sub.cc.u64 %0, 0, %2;\\n\\t\"\n" \
-"		\"subc.s32 %1, 0, %3;\\n\\t\"\n" \
-"		\"}\"\n" \
-"		: \"=l\" (r.l), \"=r\" (r.h)\n" \
-"		: \"l\" (a.l), \"r\" (a.h));\n" \
-"#else\n" \
-"	r.l = -a.l; r.h = -a.h - ((0 < a.l) ? 1: 0);\n" \
-"#endif\n" \
-"	return r;\n" \
-"}\n" \
-"\n" \
-"INLINE int_96 int_96_mad(const int_64 a, const uint_32 b, const uint_32 c)\n" \
-"{\n" \
-"	const uint_32 al = (uint_32)(a); const int_32 ah = (int_32)(a >> 32);\n" \
-"\n" \
-"	const uint_64 s00 = al * (uint_64)(b);\n" \
-"	const int_64 s10 = ah * (int_64)(b) + (uint_32)(s00 >> 32);\n" \
-"\n" \
-"	int_96 r; r.l = (uint_64)(s10 << 32) | (uint_32)(s00); r.h = (int_32)(s10 >> 32);\n" \
-"\n" \
-"#if defined(PTX_ASM)\n" \
-"	const uint_64 c64 = c;\n" \
-"	asm (\"{\\n\\t\"\n" \
-"		\"add.cc.u64 %0, %0, %2;\\n\\t\"\n" \
-"		\"addc.s32 %1, %1, 0;\\n\\t\"\n" \
-"		\"}\"\n" \
-"		: \"+l\" (r.l), \"+r\" (r.h)\n" \
-"		: \"l\" (c64));\n" \
-"#else\n" \
-"	r.l += c; r.h += (r.l < c) ? 1: 0;\n" \
-"#endif\n" \
-"	return r;\n" \
 "}\n" \
 "\n" \
 "#endif\n" \
@@ -1158,4 +1114,9 @@ static const char * const src_ocl_kernel = \
 "}\n" \
 "\n" \
 "#endif\n" \
+"\n" \
+"typedef big_type cy_type;\n" \
+"\n" \
+"INLINE cy_type big_to_cy(const big_type x) { return x; }\n" \
+"INLINE big_type cy_to_big(const cy_type x) { return x; }\n" \
 "";

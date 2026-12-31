@@ -14,6 +14,7 @@ Please give feedback to the authors if improvement is realized. It is distribute
 
 #include "ocl/mod_arith.h"
 #include "ocl/ntt.h"
+#include "ocl/rns_k.h"
 #include "ocl/rns2.h"
 #include "ocl/rns3_1.h"
 #include "ocl/kernel.h"
@@ -506,6 +507,7 @@ public:
 
 		if (!_p_engine->readOpenCL("ocl/mod_arith.cl", "src/ocl/mod_arith.h", "src_ocl_mod_arith", src)) src << src_ocl_mod_arith;
 		if (!_p_engine->readOpenCL("ocl/ntt.cl", "src/ocl/ntt.h", "src_ocl_ntt", src)) src << src_ocl_ntt;
+		if (!_p_engine->readOpenCL("ocl/rns_k.cl", "src/ocl/rns_k.h", "src_ocl_rns_k", src)) src << src_ocl_rns_k;
 		if (prm_count == 2) { if (!_p_engine->readOpenCL("ocl/rns2.cl", "src/ocl/rns2.h", "src_ocl_rns2", src)) src << src_ocl_rns2; }
 		else if (prm_count == 3)
 		{

@@ -128,7 +128,7 @@ public:
 		const size_t n = size_t(1) << LN, length = n + ZOFFSET;
 		const size_t zsize = _prm_count * n * sizeof(ZP), zlength = _prm_count * length * sizeof(ZP);
 		const size_t wsize = zsize;
-		const size_t carry_max_size = _prm_count * n * sizeof(uint_32), carry_size = carry_max_size / CARRY_LENGTH;
+		const size_t carry_max_size = zsize / CARRY_LENGTH;
 
 		_z = _createBuffer(CL_MEM_READ_WRITE, reg_count * zlength);
 		_zp = _createBuffer(CL_MEM_READ_WRITE, zlength);
@@ -136,8 +136,8 @@ public:
 		_bdiv = _createBuffer(CL_MEM_READ_ONLY, 32 * sizeof(uint_32));	// TODO 16
 		_cy = _createBuffer(CL_MEM_READ_WRITE, carry_max_size);
 
-		_data_size = (reg_count + 1) * zsize + wsize + carry_size;
-		_cache_size = zsize + wsize + carry_size;
+		_data_size = (reg_count + 1) * zsize + wsize + carry_max_size;
+		_cache_size = zsize + wsize + carry_max_size;
 	}
 
 	void release_memory()

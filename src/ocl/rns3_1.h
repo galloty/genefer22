@@ -36,22 +36,27 @@ static const char * const src_ocl_rns3_1 = \
 "#define INVP1_P0		3u\n" \
 "#define INVP2_P0		3u\n" \
 "#define INVP2_P1		3u\n" \
+"typedef struct { ZP r[PRM_COUNT]; } RNS_K;\n" \
 "__constant uint2 c_pq[3] = { (uint2)(3u, 2u), (uint2)(5u, 4u), (uint2)(7u, 6u) };\n" \
 "__constant uint2 c_two31[3] = { (uint2)(1u, 2u), (uint2)(1u, 2u), (uint2)(1u, 2u) };\n" \
-"uint_32 set_i32(const int_32 i, const uint_32 p) { return 0u; }\n" \
 "ZP submulmod(const ZP lhs, const ZP rhs, const ZP m, const uint_32 p, const uint_32 q) { return 0u; }\n" \
 "int_32 int_96_get_i32(const int_96 x) { return 0; }\n" \
 "int_96 int_96_set_i32(const int_32 x) { return 0; }\n" \
+"int_64 int_96_get_i64(const int_96 x) { return 0; }\n" \
+"int_96 int_96_set_i64(const int_64 x) { return 0; }\n" \
 "int_96 int_96_add(const int_96 x, const int_96 y) { return 0; }\n" \
 "int_96 int_96_mad(const int_64 a, const uint_32 b, const uint_32 c) { return 0; }\n" \
 "int_32 int_96_divrem_32(int_96 * const x, const uint_32 ds, const uint_32 dinv, const int shift) { return 0; }\n" \
+"RNS_K setK_i32(const int_32 i) { RNS_K r; return r; }\n" \
 "#endif\n" \
 "\n" \
-"typedef struct { ZP r[PRM_COUNT]; } RNS_K;\n" \
-"\n" \
-"INLINE RNS_K setK_i32(const int_32 i) { RNS_K r; for (sz_t k = 0; k < PRM_COUNT; ++k) r.r[k] = set_i32(i, c_pq[k].s0); return r; }\n" \
-"\n" \
+"typedef int_96 big_type;\n" \
 "typedef int_32 pck_type;	// PCK_FACTOR = 1\n" \
+"typedef int_64 cy_type;\n" \
+"\n" \
+"cy_type big_to_cy(const big_type x) { return int_96_get_i64(x); }\n" \
+"big_type cy_to_big(const cy_type x) { return int_96_set_i64(x); }\n" \
+"\n" \
 "\n" \
 "INLINE void loadRNS_K_pck4(pck_type r[4], __global const ZP * restrict const x)\n" \
 "{\n" \
@@ -64,8 +69,6 @@ static const char * const src_ocl_rns3_1 = \
 "{\n" \
 "	for (size_t i = 0; i < 4; ++i) y[i].r[0] = r[i];\n" \
 "}\n" \
-"\n" \
-"typedef int_96 big_type;\n" \
 "\n" \
 "#define big_zero	int_96_zero\n" \
 "#define big_add		int_96_add\n" \

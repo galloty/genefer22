@@ -9,10 +9,7 @@ Please give feedback to the authors if improvement is realized. It is distribute
 
 // --- RNS
 
-typedef struct { ZP r[PRM_COUNT]; } RNS_K;
-
 INLINE RNS_K setK_u32(const uint_32 u) { RNS_K r; for (sz_t k = 0; k < PRM_COUNT; ++k) r.r[k] = u; return r; }
-INLINE RNS_K setK_i32(const int_32 i) { RNS_K r; for (sz_t k = 0; k < PRM_COUNT; ++k) r.r[k] = set_i32(i, c_pq[k].s0); return r; }
 
 INLINE RNS_K mul_two31_addmodK(const RNS_K lhs, const RNS_K rhs)
 {
@@ -471,51 +468,10 @@ INLINE big_type getK_i(const RNS_K r) { return garner2(r.r[0], r.r[1]); }
 
 #if (PRM_COUNT >= 3)
 
-typedef struct { uint_64 l; int_32 h; } int_96;
-
 INLINE int_96 uint_96_rshift(const uint_96 a, const int s)	// 0 < s < 32
 {
 	int_96 r; r.h = (int_32)(a.h >> s); r.l = (a.l >> s) | ((uint_64)(a.h) << (64 - s));
 	return r; 
-}
-
-INLINE int_96 int_96_neg(const int_96 a)
-{
-	int_96 r;
-#if defined(PTX_ASM)
-	asm ("{\n\t"
-		"sub.cc.u64 %0, 0, %2;\n\t"
-		"subc.s32 %1, 0, %3;\n\t"
-		"}"
-		: "=l" (r.l), "=r" (r.h)
-		: "l" (a.l), "r" (a.h));
-#else
-	r.l = -a.l; r.h = -a.h - ((0 < a.l) ? 1: 0);
-#endif
-	return r;
-}
-
-INLINE int_96 int_96_mad(const int_64 a, const uint_32 b, const uint_32 c)
-{
-	const uint_32 al = (uint_32)(a); const int_32 ah = (int_32)(a >> 32);
-
-	const uint_64 s00 = al * (uint_64)(b);
-	const int_64 s10 = ah * (int_64)(b) + (uint_32)(s00 >> 32);
-
-	int_96 r; r.l = (uint_64)(s10 << 32) | (uint_32)(s00); r.h = (int_32)(s10 >> 32);
-
-#if defined(PTX_ASM)
-	const uint_64 c64 = c;
-	asm ("{\n\t"
-		"add.cc.u64 %0, %0, %2;\n\t"
-		"addc.s32 %1, %1, 0;\n\t"
-		"}"
-		: "+l" (r.l), "+r" (r.h)
-		: "l" (c64));
-#else
-	r.l += c; r.h += (r.l < c) ? 1: 0;
-#endif
-	return r;
 }
 
 #endif
@@ -1146,3 +1102,8 @@ INLINE RNS_K extract_encode_last(const big_type f)
 }
 
 #endif
+
+typedef big_type cy_type;
+
+INLINE cy_type big_to_cy(const big_type x) { return x; }
+INLINE big_type cy_to_big(const cy_type x) { return x; }

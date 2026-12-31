@@ -18,18 +18,20 @@ typedef uint4	ZP4;
 #define PRM_COUNT		2
 #define Q0				2u
 #define INVP1_P0		3u
+typedef struct { ZP r[PRM_COUNT]; } RNS_K;
 __constant uint2 c_pq[3] = { (uint2)(3u, 2u), (uint2)(5u, 4u), (uint2)(7u, 6u) };
 __constant uint2 c_two31[3] = { (uint2)(1u, 2u), (uint2)(1u, 2u), (uint2)(1u, 2u) };
-uint_32 set_i32(const int_32 i, const uint_32 p) { return 0u; }
 ZP submulmod(const ZP lhs, const ZP rhs, const ZP m, const uint_32 p, const uint_32 q) { return 0u; }
 int_32 int_64_divrem_32(int_64 * const x, const uint_32 b, const uint_32 b_inv, const int s) { return 0u; }
+RNS_K setK_i32(const int_32 i) { RNS_K r; return r; }
 #endif
 
-typedef struct { ZP r[PRM_COUNT]; } RNS_K;
-
-INLINE RNS_K setK_i32(const int_32 i) { RNS_K r; for (sz_t k = 0; k < PRM_COUNT; ++k) r.r[k] = set_i32(i, c_pq[k].s0); return r; }
-
+typedef int_64 big_type;
 typedef int_32 pck_type;	// PCK_FACTOR = 1
+typedef int_64 cy_type;
+
+cy_type big_to_cy(const big_type x) { return x; }
+big_type cy_to_big(const cy_type x) { return x; }
 
 INLINE void loadRNS_K_pck4(pck_type r[4], __global const ZP * restrict const x)
 {
@@ -42,8 +44,6 @@ INLINE void copy_pck_to_RNS_K4(RNS_K y[4], const pck_type * const r)
 {
 	for (size_t i = 0; i < 4; ++i) y[i].r[0] = r[i];
 }
-
-typedef int_64 big_type;
 
 INLINE big_type big_zero() { return 0; }
 INLINE big_type big_add(const big_type x, const big_type y) { return x + y; }

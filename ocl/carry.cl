@@ -19,6 +19,9 @@ typedef uint4	ZP4;
 typedef struct { ZP r[PRM_COUNT]; } RNS_K;
 typedef long big_type;
 typedef int pck_type;
+typedef int cy_type;
+cy_type big_to_cy(const big_type x) { return 0; }
+big_type cy_to_big(const cy_type x) { return 0; }
 big_type big_zero() { return (big_type)(0); }
 big_type big_add(const big_type x, const big_type y) { return (big_type)(0); }
 big_type big_neg(const big_type x) { return (big_type)(0); }
@@ -31,29 +34,16 @@ RNS_K extract_encode(big_type * const f, __global const uint_32 * restrict const
 RNS_K extract_encode_last(const big_type f) { RNS_K r; return r; }
 void loadRNS_K_pck4(pck_type r[4], __global const ZP * restrict const x) {}
 void copy_pck_to_RNS_K4(RNS_K y[4], const pck_type * const r) {}
+void loadRNS_K4(RNS_K r[4], __global const ZP * restrict const x) {}
+void storeRNS_K4(__global ZP * restrict const x, const RNS_K r[4]) {}
 #endif
 
-INLINE void loadRNS_K4(RNS_K r[4], __global const ZP * restrict const x)
-{
-	__global const ZP4 * const x4 = (__global const ZP4 *)x;
-	for (sz_t k = 0; k < PRM_COUNT; ++k)
-	{
-		const ZP4 t = x4[k * N_LENGTH / 4];
-		r[0].r[k] = t.s0; r[1].r[k] = t.s1; r[2].r[k] = t.s2; r[3].r[k] = t.s3;
-	}
-}
+// Let B = b^lpck_factor
+// big_type: size > 2 * n * B^2
+// pck_type: size > B
+// cy_type: size > 2 * n * B
 
-INLINE void storeRNS_K4(__global ZP * restrict const x, const RNS_K r[4])
-{
-	__global ZP4 * const x4 = (__global ZP4 *)x;
-	for (sz_t k = 0; k < PRM_COUNT; ++k)
-	{
-		ZP4 t; t.s0 = r[0].r[k]; t.s1 = r[1].r[k]; t.s2 = r[2].r[k]; t.s3 = r[3].r[k];
-		x4[k * N_LENGTH / 4] = t;
-	}
-}
-
-INLINE void carry_1(__global const ZP * restrict const z, __local big_type * const cl, pck_type * const r,
+INLINE void carry_1(__global const ZP * restrict const z, __local cy_type * const cl, pck_type * const r,
 	__global const uint_32 * restrict const bdiv, const sz_t lid, const bool dup, const uint_32 a)
 {
 	// assert CARRY_LENGTH = 4
@@ -69,16 +59,16 @@ INLINE void carry_1(__global const ZP * restrict const z, __local big_type * con
 		r[j] = extract_shift(&f, bdiv);
 	}
 
-	cl[lid] = f;
+	cl[lid] = big_to_cy(f);
 }
 
-INLINE void carry_2(__global ZP * restrict const z, const __local big_type * const cl, const pck_type * const r,
+INLINE void carry_2(__global ZP * restrict const z, const __local cy_type * const cl, const pck_type * const r,
 	__global const uint_32 * restrict const bdiv, const sz_t lid)
 {
 	// assert CARRY_LENGTH = 4
 	RNS_K y[4];
 
-	big_type f = (lid != 0) ? cl[lid - 1] : big_zero();
+	big_type f = (lid != 0) ? cy_to_big(cl[lid - 1]) : big_zero();
 	for (size_t j = 0; j < 2; ++j)
 	{
 		// j = 0: |f| < 2 * N * (B - 1) + (B - 1) < B^2, j = 1: |f| < B + (B - 1), j = 2: |f| <= 1
@@ -100,11 +90,11 @@ INLINE void carry_2(__global ZP * restrict const z, const __local big_type * con
 #define DECLARE_VAR_CARRY() \
 	const sz_t id = (sz_t)get_global_id(0), lid = id % CARRY_WG_SZ; \
 	__global ZP * restrict const z = &zg[CARRY_LENGTH * id]; \
-	__local big_type cl[CARRY_WG_SZ]; \
+	__local cy_type cl[CARRY_WG_SZ]; \
 	pck_type r[CARRY_LENGTH];
 
 __kernel __attribute__((reqd_work_group_size(CARRY_WG_SZ, 1, 1)))
-void carry(__global ZP * restrict const zg, __global big_type * restrict const carry,
+void carry(__global ZP * restrict const zg, __global cy_type * restrict const carry,
 	__global const uint_32 * restrict const bdiv)
 {
 	DECLARE_VAR_CARRY();
@@ -119,7 +109,7 @@ void carry(__global ZP * restrict const zg, __global big_type * restrict const c
 }
 
 __kernel __attribute__((reqd_work_group_size(CARRY_WG_SZ, 1, 1)))
-void carry_dup(__global ZP * restrict const zg, __global big_type * restrict const carry,
+void carry_dup(__global ZP * restrict const zg, __global cy_type * restrict const carry,
 	__global const uint_32 * restrict const bdiv)
 {
 	DECLARE_VAR_CARRY();
@@ -134,7 +124,7 @@ void carry_dup(__global ZP * restrict const zg, __global big_type * restrict con
 }
 
 __kernel
-void carry_complete(__global ZP * restrict const zg, __global const big_type * restrict const carry,
+void carry_complete(__global ZP * restrict const zg, __global const cy_type * restrict const carry,
 	__global const uint_32 * restrict const bdiv)
 {
 	const sz_t id = (sz_t)get_global_id(0);
@@ -144,7 +134,7 @@ void carry_complete(__global ZP * restrict const zg, __global const big_type * r
 	pck_type r[4]; loadRNS_K_pck4(r, z);
 	RNS_K y[4];
 
-	big_type f = carry[((id == 0) ? (N_SZ / CARRY_LENGTH / CARRY_WG_SZ) : id) - 1];
+	big_type f = cy_to_big(carry[((id == 0) ? (N_SZ / CARRY_LENGTH / CARRY_WG_SZ) : id) - 1]);
 	if (id == 0) f = big_neg(f);
 	for (sz_t j = 0; j < 2; ++j)
 	{
@@ -161,7 +151,7 @@ void carry_complete(__global ZP * restrict const zg, __global const big_type * r
 }
 
 __kernel __attribute__((reqd_work_group_size(CARRY_WG_SZ, 1, 1)))
-void mul_scalar(__global ZP * restrict const zg, __global big_type * restrict const carry,
+void mul_scalar(__global ZP * restrict const zg, __global cy_type * restrict const carry,
 	__global const uint_32 * restrict const bdiv, const uint_32 a)
 {
 	DECLARE_VAR_CARRY();
